@@ -1,0 +1,2080 @@
+{
+  "generatedAt": "2026-11-06T03:51:33.888Z",
+  "node": "v24.18.0",
+  "sourceCommit": "061b2d968ff2436563c9ca0f9b159c1f0ab1e82e",
+  "mode": "Chromium CDP CSS viewport + touch emulation; not physical-device acceptance",
+  "cases": [
+    {
+      "name": "desktop-1280x900-qiuhe",
+      "viewport": {
+        "width": 1280,
+        "height": 900,
+        "dpr": 1,
+        "touchPoints": 0
+      },
+      "documentWidth": 1280,
+      "mobileNav": false,
+      "navTargets": [],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 88.796875,
+          "height": 36
+        },
+        {
+          "label": "提交反馈",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "导出 HTML",
+          "width": 72,
+          "height": 36
+        },
+        {
+          "label": "复制到公众号",
+          "width": 130,
+          "height": 36
+        }
+      ],
+      "currentCount": 0,
+      "indicator": null,
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--qiuhe theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "desktop-1280x900-zhujian",
+      "viewport": {
+        "width": 1280,
+        "height": 900,
+        "dpr": 1,
+        "touchPoints": 0
+      },
+      "documentWidth": 1280,
+      "mobileNav": false,
+      "navTargets": [],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 88.796875,
+          "height": 36
+        },
+        {
+          "label": "提交反馈",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "导出 HTML",
+          "width": 72,
+          "height": 36
+        },
+        {
+          "label": "复制到公众号",
+          "width": 130,
+          "height": 36
+        }
+      ],
+      "currentCount": 0,
+      "indicator": null,
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--zhujian theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "desktop-1280x900-songyan",
+      "viewport": {
+        "width": 1280,
+        "height": 900,
+        "dpr": 1,
+        "touchPoints": 0
+      },
+      "documentWidth": 1280,
+      "mobileNav": false,
+      "navTargets": [],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 88.796875,
+          "height": 36
+        },
+        {
+          "label": "提交反馈",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "导出 HTML",
+          "width": 72,
+          "height": 36
+        },
+        {
+          "label": "复制到公众号",
+          "width": 130,
+          "height": 36
+        }
+      ],
+      "currentCount": 0,
+      "indicator": null,
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--songyan theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "desktop-1280x900-yuebai",
+      "viewport": {
+        "width": 1280,
+        "height": 900,
+        "dpr": 1,
+        "touchPoints": 0
+      },
+      "documentWidth": 1280,
+      "mobileNav": false,
+      "navTargets": [],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 88.796875,
+          "height": 36
+        },
+        {
+          "label": "提交反馈",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "导出 HTML",
+          "width": 72,
+          "height": 36
+        },
+        {
+          "label": "复制到公众号",
+          "width": 130,
+          "height": 36
+        }
+      ],
+      "currentCount": 0,
+      "indicator": null,
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--yuebai theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "desktop-1280x900-qingdai",
+      "viewport": {
+        "width": 1280,
+        "height": 900,
+        "dpr": 1,
+        "touchPoints": 0
+      },
+      "documentWidth": 1280,
+      "mobileNav": false,
+      "navTargets": [],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 88.796875,
+          "height": 36
+        },
+        {
+          "label": "提交反馈",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "导出 HTML",
+          "width": 72,
+          "height": 36
+        },
+        {
+          "label": "复制到公众号",
+          "width": 130,
+          "height": 36
+        }
+      ],
+      "currentCount": 0,
+      "indicator": null,
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--qingdai theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "desktop-1280x900-zhuzhi",
+      "viewport": {
+        "width": 1280,
+        "height": 900,
+        "dpr": 1,
+        "touchPoints": 0
+      },
+      "documentWidth": 1280,
+      "mobileNav": false,
+      "navTargets": [],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 88.796875,
+          "height": 36
+        },
+        {
+          "label": "提交反馈",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "导出 HTML",
+          "width": 72,
+          "height": 36
+        },
+        {
+          "label": "复制到公众号",
+          "width": 130,
+          "height": 36
+        }
+      ],
+      "currentCount": 0,
+      "indicator": null,
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--zhuzhi theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "desktop-1280x900-haitang",
+      "viewport": {
+        "width": 1280,
+        "height": 900,
+        "dpr": 1,
+        "touchPoints": 0
+      },
+      "documentWidth": 1280,
+      "mobileNav": false,
+      "navTargets": [],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 88.796875,
+          "height": 36
+        },
+        {
+          "label": "提交反馈",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "导出 HTML",
+          "width": 72,
+          "height": 36
+        },
+        {
+          "label": "复制到公众号",
+          "width": 130,
+          "height": 36
+        }
+      ],
+      "currentCount": 0,
+      "indicator": null,
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--haitang theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "desktop-1280x900-shupian",
+      "viewport": {
+        "width": 1280,
+        "height": 900,
+        "dpr": 1,
+        "touchPoints": 0
+      },
+      "documentWidth": 1280,
+      "mobileNav": false,
+      "navTargets": [],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 88.796875,
+          "height": 36
+        },
+        {
+          "label": "提交反馈",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "导出 HTML",
+          "width": 72,
+          "height": 36
+        },
+        {
+          "label": "复制到公众号",
+          "width": 130,
+          "height": 36
+        }
+      ],
+      "currentCount": 0,
+      "indicator": null,
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--shupian theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "desktop-1280x900-liujin",
+      "viewport": {
+        "width": 1280,
+        "height": 900,
+        "dpr": 1,
+        "touchPoints": 0
+      },
+      "documentWidth": 1280,
+      "mobileNav": false,
+      "navTargets": [],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 88.796875,
+          "height": 36
+        },
+        {
+          "label": "提交反馈",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "导出 HTML",
+          "width": 72,
+          "height": 36
+        },
+        {
+          "label": "复制到公众号",
+          "width": 130,
+          "height": 36
+        }
+      ],
+      "currentCount": 0,
+      "indicator": null,
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--liujin theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "mobile-390x844-qiuhe",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1,
+        "touchPoints": 1
+      },
+      "documentWidth": 390,
+      "mobileNav": true,
+      "navTargets": [
+        {
+          "label": "编辑",
+          "width": 119.328125,
+          "height": 44
+        },
+        {
+          "label": "预览",
+          "width": 119.34375,
+          "height": 44
+        },
+        {
+          "label": "设置",
+          "width": 119.328125,
+          "height": 44
+        }
+      ],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "更多操作",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "提交反馈",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "导出 HTML",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "复制到公众号",
+          "width": 44,
+          "height": 44
+        }
+      ],
+      "selected": "预览",
+      "currentCount": 1,
+      "indicator": "rgb(52, 100, 71)",
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--qiuhe theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "mobile-390x844-zhujian",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1,
+        "touchPoints": 1
+      },
+      "documentWidth": 390,
+      "mobileNav": true,
+      "navTargets": [
+        {
+          "label": "编辑",
+          "width": 119.328125,
+          "height": 44
+        },
+        {
+          "label": "预览",
+          "width": 119.34375,
+          "height": 44
+        },
+        {
+          "label": "设置",
+          "width": 119.328125,
+          "height": 44
+        }
+      ],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "更多操作",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "提交反馈",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "导出 HTML",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "复制到公众号",
+          "width": 44,
+          "height": 44
+        }
+      ],
+      "selected": "预览",
+      "currentCount": 1,
+      "indicator": "rgb(52, 100, 71)",
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--zhujian theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "mobile-390x844-songyan",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1,
+        "touchPoints": 1
+      },
+      "documentWidth": 390,
+      "mobileNav": true,
+      "navTargets": [
+        {
+          "label": "编辑",
+          "width": 119.328125,
+          "height": 44
+        },
+        {
+          "label": "预览",
+          "width": 119.34375,
+          "height": 44
+        },
+        {
+          "label": "设置",
+          "width": 119.328125,
+          "height": 44
+        }
+      ],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "更多操作",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "提交反馈",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "导出 HTML",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "复制到公众号",
+          "width": 44,
+          "height": 44
+        }
+      ],
+      "selected": "预览",
+      "currentCount": 1,
+      "indicator": "rgb(52, 100, 71)",
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--songyan theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "mobile-390x844-yuebai",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1,
+        "touchPoints": 1
+      },
+      "documentWidth": 390,
+      "mobileNav": true,
+      "navTargets": [
+        {
+          "label": "编辑",
+          "width": 119.328125,
+          "height": 44
+        },
+        {
+          "label": "预览",
+          "width": 119.34375,
+          "height": 44
+        },
+        {
+          "label": "设置",
+          "width": 119.328125,
+          "height": 44
+        }
+      ],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "更多操作",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "提交反馈",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "导出 HTML",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "复制到公众号",
+          "width": 44,
+          "height": 44
+        }
+      ],
+      "selected": "预览",
+      "currentCount": 1,
+      "indicator": "rgb(52, 100, 71)",
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--yuebai theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "mobile-390x844-qingdai",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1,
+        "touchPoints": 1
+      },
+      "documentWidth": 390,
+      "mobileNav": true,
+      "navTargets": [
+        {
+          "label": "编辑",
+          "width": 119.328125,
+          "height": 44
+        },
+        {
+          "label": "预览",
+          "width": 119.34375,
+          "height": 44
+        },
+        {
+          "label": "设置",
+          "width": 119.328125,
+          "height": 44
+        }
+      ],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "更多操作",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "提交反馈",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "导出 HTML",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "复制到公众号",
+          "width": 44,
+          "height": 44
+        }
+      ],
+      "selected": "预览",
+      "currentCount": 1,
+      "indicator": "rgb(52, 100, 71)",
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--qingdai theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "mobile-390x844-zhuzhi",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1,
+        "touchPoints": 1
+      },
+      "documentWidth": 390,
+      "mobileNav": true,
+      "navTargets": [
+        {
+          "label": "编辑",
+          "width": 119.328125,
+          "height": 44
+        },
+        {
+          "label": "预览",
+          "width": 119.34375,
+          "height": 44
+        },
+        {
+          "label": "设置",
+          "width": 119.328125,
+          "height": 44
+        }
+      ],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "更多操作",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "提交反馈",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "导出 HTML",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "复制到公众号",
+          "width": 44,
+          "height": 44
+        }
+      ],
+      "selected": "预览",
+      "currentCount": 1,
+      "indicator": "rgb(52, 100, 71)",
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--zhuzhi theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "mobile-390x844-haitang",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1,
+        "touchPoints": 1
+      },
+      "documentWidth": 390,
+      "mobileNav": true,
+      "navTargets": [
+        {
+          "label": "编辑",
+          "width": 119.328125,
+          "height": 44
+        },
+        {
+          "label": "预览",
+          "width": 119.34375,
+          "height": 44
+        },
+        {
+          "label": "设置",
+          "width": 119.328125,
+          "height": 44
+        }
+      ],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "更多操作",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "提交反馈",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "导出 HTML",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "复制到公众号",
+          "width": 44,
+          "height": 44
+        }
+      ],
+      "selected": "预览",
+      "currentCount": 1,
+      "indicator": "rgb(52, 100, 71)",
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--haitang theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "mobile-390x844-shupian",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1,
+        "touchPoints": 1
+      },
+      "documentWidth": 390,
+      "mobileNav": true,
+      "navTargets": [
+        {
+          "label": "编辑",
+          "width": 119.328125,
+          "height": 44
+        },
+        {
+          "label": "预览",
+          "width": 119.34375,
+          "height": 44
+        },
+        {
+          "label": "设置",
+          "width": 119.328125,
+          "height": 44
+        }
+      ],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "更多操作",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "提交反馈",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "导出 HTML",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "复制到公众号",
+          "width": 44,
+          "height": 44
+        }
+      ],
+      "selected": "预览",
+      "currentCount": 1,
+      "indicator": "rgb(52, 100, 71)",
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--shupian theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "mobile-390x844-liujin",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1,
+        "touchPoints": 1
+      },
+      "documentWidth": 390,
+      "mobileNav": true,
+      "navTargets": [
+        {
+          "label": "编辑",
+          "width": 119.328125,
+          "height": 44
+        },
+        {
+          "label": "预览",
+          "width": 119.34375,
+          "height": 44
+        },
+        {
+          "label": "设置",
+          "width": 119.328125,
+          "height": 44
+        }
+      ],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "更多操作",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "提交反馈",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "导出 HTML",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "复制到公众号",
+          "width": 44,
+          "height": 44
+        }
+      ],
+      "selected": "预览",
+      "currentCount": 1,
+      "indicator": "rgb(52, 100, 71)",
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--liujin theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "mobile-320x568-qiuhe",
+      "viewport": {
+        "width": 320,
+        "height": 568,
+        "dpr": 1,
+        "touchPoints": 1
+      },
+      "documentWidth": 320,
+      "mobileNav": true,
+      "navTargets": [
+        {
+          "label": "编辑",
+          "width": 96,
+          "height": 44
+        },
+        {
+          "label": "预览",
+          "width": 96,
+          "height": 44
+        },
+        {
+          "label": "设置",
+          "width": 96,
+          "height": 44
+        }
+      ],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "更多操作",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "提交反馈",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "导出 HTML",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "复制到公众号",
+          "width": 44,
+          "height": 44
+        }
+      ],
+      "selected": "预览",
+      "currentCount": 1,
+      "indicator": "rgb(52, 100, 71)",
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--qiuhe theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "mobile-375x812-qiuhe",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 1,
+        "touchPoints": 1
+      },
+      "documentWidth": 375,
+      "mobileNav": true,
+      "navTargets": [
+        {
+          "label": "编辑",
+          "width": 114.328125,
+          "height": 44
+        },
+        {
+          "label": "预览",
+          "width": 114.34375,
+          "height": 44
+        },
+        {
+          "label": "设置",
+          "width": 114.328125,
+          "height": 44
+        }
+      ],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "更多操作",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "提交反馈",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "导出 HTML",
+          "width": 166,
+          "height": 44
+        },
+        {
+          "label": "复制到公众号",
+          "width": 44,
+          "height": 44
+        }
+      ],
+      "selected": "预览",
+      "currentCount": 1,
+      "indicator": "rgb(52, 100, 71)",
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--qiuhe theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "tablet-768x1024-qiuhe",
+      "viewport": {
+        "width": 768,
+        "height": 1024,
+        "dpr": 1,
+        "touchPoints": 1
+      },
+      "documentWidth": 768,
+      "mobileNav": true,
+      "navTargets": [
+        {
+          "label": "编辑",
+          "width": 245.328125,
+          "height": 44
+        },
+        {
+          "label": "预览",
+          "width": 245.34375,
+          "height": 44
+        },
+        {
+          "label": "设置",
+          "width": 245.328125,
+          "height": 44
+        }
+      ],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 88.796875,
+          "height": 36
+        },
+        {
+          "label": "提交反馈",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "导出 HTML",
+          "width": 68,
+          "height": 36
+        },
+        {
+          "label": "复制到公众号",
+          "width": 120,
+          "height": 36
+        }
+      ],
+      "selected": "预览",
+      "currentCount": 1,
+      "indicator": "rgb(52, 100, 71)",
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--qiuhe theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "desktop-1024x768-qiuhe",
+      "viewport": {
+        "width": 1024,
+        "height": 768,
+        "dpr": 1,
+        "touchPoints": 0
+      },
+      "documentWidth": 1024,
+      "mobileNav": true,
+      "navTargets": [
+        {
+          "label": "编辑",
+          "width": 330.65625,
+          "height": 44
+        },
+        {
+          "label": "预览",
+          "width": 330.671875,
+          "height": 44
+        },
+        {
+          "label": "设置",
+          "width": 330.671875,
+          "height": 44
+        }
+      ],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 88.796875,
+          "height": 36
+        },
+        {
+          "label": "提交反馈",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "导出 HTML",
+          "width": 68,
+          "height": 36
+        },
+        {
+          "label": "复制到公众号",
+          "width": 120,
+          "height": 36
+        }
+      ],
+      "selected": "预览",
+      "currentCount": 1,
+      "indicator": "rgb(52, 100, 71)",
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--qiuhe theme-card--active",
+      "dark": false,
+      "failures": []
+    },
+    {
+      "name": "desktop-1920x1080-qiuhe",
+      "viewport": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1,
+        "touchPoints": 0
+      },
+      "documentWidth": 1920,
+      "mobileNav": false,
+      "navTargets": [],
+      "headerTargets": [
+        {
+          "label": "Agent 控制台",
+          "width": 88.796875,
+          "height": 36
+        },
+        {
+          "label": "提交反馈",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "切换到夜间模式",
+          "width": 36,
+          "height": 36
+        },
+        {
+          "label": "导出 HTML",
+          "width": 72,
+          "height": 36
+        },
+        {
+          "label": "复制到公众号",
+          "width": 130,
+          "height": 36
+        }
+      ],
+      "currentCount": 0,
+      "indicator": null,
+      "previewOverflow": 0,
+      "previewText": true,
+      "theme": "theme-card theme-card--qiuhe theme-card--active",
+      "dark": false,
+      "failures": []
+    }
+  ],
+  "interactions": [
+    {
+      "name": "mobile-390x844-more-menu",
+      "passed": true,
+      "label": "更多操作",
+      "items": [
+        {
+          "text": "提交反馈",
+          "height": 44,
+          "right": 323
+        },
+        {
+          "text": "切换到夜间模式",
+          "height": 44,
+          "right": 323
+        },
+        {
+          "text": "导出 HTML",
+          "height": 44,
+          "right": 323
+        }
+      ]
+    },
+    {
+      "name": "mobile-390x844-dark-toggle",
+      "passed": true,
+      "metrics": {
+        "viewport": {
+          "width": 390,
+          "height": 844,
+          "dpr": 1,
+          "touchPoints": 1
+        },
+        "documentWidth": 390,
+        "mobileNav": true,
+        "navTargets": [
+          {
+            "label": "编辑",
+            "width": 119.328125,
+            "height": 44
+          },
+          {
+            "label": "预览",
+            "width": 119.34375,
+            "height": 44
+          },
+          {
+            "label": "设置",
+            "width": 119.328125,
+            "height": 44
+          }
+        ],
+        "headerTargets": [
+          {
+            "label": "Agent 控制台",
+            "width": 44,
+            "height": 44
+          },
+          {
+            "label": "更多操作",
+            "width": 44,
+            "height": 44
+          },
+          {
+            "label": "提交反馈",
+            "width": 166,
+            "height": 44
+          },
+          {
+            "label": "切换到日间模式",
+            "width": 166,
+            "height": 44
+          },
+          {
+            "label": "导出 HTML",
+            "width": 166,
+            "height": 44
+          },
+          {
+            "label": "复制到公众号",
+            "width": 44,
+            "height": 44
+          }
+        ],
+        "selected": "预览",
+        "currentCount": 1,
+        "indicator": "rgb(181, 213, 174)",
+        "previewOverflow": 0,
+        "previewText": true,
+        "theme": "theme-card theme-card--liujin theme-card--active",
+        "dark": true
+      }
+    },
+    {
+      "name": "mobile-390x844-escape-focus",
+      "passed": true
+    },
+    {
+      "name": "mobile-320x568-more-menu",
+      "passed": true,
+      "label": "更多操作",
+      "items": [
+        {
+          "text": "提交反馈",
+          "height": 44,
+          "right": 255
+        },
+        {
+          "text": "切换到夜间模式",
+          "height": 44,
+          "right": 255
+        },
+        {
+          "text": "导出 HTML",
+          "height": 44,
+          "right": 255
+        }
+      ]
+    },
+    {
+      "name": "mobile-320x568-dark-toggle",
+      "passed": true,
+      "metrics": {
+        "viewport": {
+          "width": 320,
+          "height": 568,
+          "dpr": 1,
+          "touchPoints": 1
+        },
+        "documentWidth": 320,
+        "mobileNav": true,
+        "navTargets": [
+          {
+            "label": "编辑",
+            "width": 96,
+            "height": 44
+          },
+          {
+            "label": "预览",
+            "width": 96,
+            "height": 44
+          },
+          {
+            "label": "设置",
+            "width": 96,
+            "height": 44
+          }
+        ],
+        "headerTargets": [
+          {
+            "label": "Agent 控制台",
+            "width": 44,
+            "height": 44
+          },
+          {
+            "label": "更多操作",
+            "width": 44,
+            "height": 44
+          },
+          {
+            "label": "提交反馈",
+            "width": 166,
+            "height": 44
+          },
+          {
+            "label": "切换到日间模式",
+            "width": 166,
+            "height": 44
+          },
+          {
+            "label": "导出 HTML",
+            "width": 166,
+            "height": 44
+          },
+          {
+            "label": "复制到公众号",
+            "width": 44,
+            "height": 44
+          }
+        ],
+        "selected": "预览",
+        "currentCount": 1,
+        "indicator": "rgb(181, 213, 174)",
+        "previewOverflow": 0,
+        "previewText": true,
+        "theme": "theme-card theme-card--qiuhe theme-card--active",
+        "dark": true
+      }
+    },
+    {
+      "name": "mobile-320x568-escape-focus",
+      "passed": true
+    },
+    {
+      "name": "mobile-375x812-more-menu",
+      "passed": true,
+      "label": "更多操作",
+      "items": [
+        {
+          "text": "提交反馈",
+          "height": 44,
+          "right": 308
+        },
+        {
+          "text": "切换到夜间模式",
+          "height": 44,
+          "right": 308
+        },
+        {
+          "text": "导出 HTML",
+          "height": 44,
+          "right": 308
+        }
+      ]
+    },
+    {
+      "name": "mobile-375x812-dark-toggle",
+      "passed": true,
+      "metrics": {
+        "viewport": {
+          "width": 375,
+          "height": 812,
+          "dpr": 1,
+          "touchPoints": 1
+        },
+        "documentWidth": 375,
+        "mobileNav": true,
+        "navTargets": [
+          {
+            "label": "编辑",
+            "width": 114.328125,
+            "height": 44
+          },
+          {
+            "label": "预览",
+            "width": 114.34375,
+            "height": 44
+          },
+          {
+            "label": "设置",
+            "width": 114.328125,
+            "height": 44
+          }
+        ],
+        "headerTargets": [
+          {
+            "label": "Agent 控制台",
+            "width": 44,
+            "height": 44
+          },
+          {
+            "label": "更多操作",
+            "width": 44,
+            "height": 44
+          },
+          {
+            "label": "提交反馈",
+            "width": 166,
+            "height": 44
+          },
+          {
+            "label": "切换到日间模式",
+            "width": 166,
+            "height": 44
+          },
+          {
+            "label": "导出 HTML",
+            "width": 166,
+            "height": 44
+          },
+          {
+            "label": "复制到公众号",
+            "width": 44,
+            "height": 44
+          }
+        ],
+        "selected": "预览",
+        "currentCount": 1,
+        "indicator": "rgb(181, 213, 174)",
+        "previewOverflow": 0,
+        "previewText": true,
+        "theme": "theme-card theme-card--qiuhe theme-card--active",
+        "dark": true
+      }
+    },
+    {
+      "name": "mobile-375x812-escape-focus",
+      "passed": true
+    }
+  ],
+  "runtimeErrors": [],
+  "files": [
+    {
+      "path": "src/agent/contract.test.ts",
+      "sha256": "3f9ffd5012ae8d7a1c6e6a763fe7f532eb7182c754c38a4401b48dd0cadc3ff0"
+    },
+    {
+      "path": "src/agent/contract.ts",
+      "sha256": "5b2cc1491b005067daf5ba7c996a817f55a0558d3ae14d2e164ed67c9b25a9d9"
+    },
+    {
+      "path": "src/agent/imagegen.test.ts",
+      "sha256": "fcabe3c501a89b7df90421fd6e6bcbe6ab7822708b2e3fd81256162d2d0b8712"
+    },
+    {
+      "path": "src/agent/imagegen.ts",
+      "sha256": "9f971822b980baf33a73a34f3b95de2e3723e02bff8dd752b655df1ff9c2feae"
+    },
+    {
+      "path": "src/agent/render.ts",
+      "sha256": "b31cc380bc0774cdb39d23b332f8ba79b7319d5a432c7683e07f5055be43d045"
+    },
+    {
+      "path": "src/App.vue",
+      "sha256": "20d7359987b690e9fc50ca88a5bc8059c8acb6472f6c9765160435a993a8d4a5"
+    },
+    {
+      "path": "src/assets/base.css",
+      "sha256": "bf2fa1f0ecade3adb661d549a051195c40560777d6ab60b99bb655b4bf599cfa"
+    },
+    {
+      "path": "src/assets/main.css",
+      "sha256": "fd3a2c53f103e003ff7af7ebec4316f1dd649707156ac65039b02d8a3d8f0b65"
+    },
+    {
+      "path": "src/components/AgentControlPanel.vue",
+      "sha256": "41f4c4a20347d3c43778e6b497d73e50ac0b515ad7c2bbc4f00b11a29adecda8"
+    },
+    {
+      "path": "src/components/AppHeader.vue",
+      "sha256": "ab538be3dbdb455dc36cd11d5253ed41980cbf1be124bcb98bea39d3644cfe6a"
+    },
+    {
+      "path": "src/components/AsyncPaneState.vue",
+      "sha256": "a0616ec1254c58293897a775c84fb755c6264825b228bdaefba81bbfbcb0313d"
+    },
+    {
+      "path": "src/components/DraftPanel.vue",
+      "sha256": "cf4b812cb4f79a90c378996232ad3d855eaf9e3df5219f608f740ca2b1ec6a14"
+    },
+    {
+      "path": "src/components/EditorPane.vue",
+      "sha256": "7b8835d6c8c5bd684e9a548eb46c4e36c34425ca1a92f3d4020f892ec98d4af9"
+    },
+    {
+      "path": "src/components/FormatToolbar.vue",
+      "sha256": "c82cc868081a53a0dfa190ee3e9a529ff8062710648678f4002aba26b632bfd1"
+    },
+    {
+      "path": "src/components/modals/AiFormatConfirmModal.vue",
+      "sha256": "40e5f82ea67e0387a30aa32f2f018ca0c03ffdfe5acf7c4981234333442ebac5"
+    },
+    {
+      "path": "src/components/modals/FeedbackModal.vue",
+      "sha256": "ac034f80646c1afcacc5908f76ad3861ccd7bde464046e006056436f77f0b0e4"
+    },
+    {
+      "path": "src/components/modals/PreflightModal.vue",
+      "sha256": "6048b94bf143366d869aa77a5ad830bba175e4dd4cfc4541e780dbdd438a7907"
+    },
+    {
+      "path": "src/components/PreviewPane.vue",
+      "sha256": "eee54a8cd60c506eb37b2b2514d104b4fc3e79bdcfbbc99895425c3557e07f60"
+    },
+    {
+      "path": "src/components/settings/ColorPresetControl.vue",
+      "sha256": "64bde9e97d542dfd245a4fc5d2faf718b153ab98e4efcd4e6664429b7b4699e7"
+    },
+    {
+      "path": "src/components/SettingsBar.vue",
+      "sha256": "a7bf9faa152c32ae1add5f4ab389e90f0574e655aae9af625bf9188c84ccdd39"
+    },
+    {
+      "path": "src/components/SettingsPanel.vue",
+      "sha256": "baa2e441183d2709f1cb70e00d8540e246d708050623816b68a8a8a031416984"
+    },
+    {
+      "path": "src/components/ui/AppIcon.vue",
+      "sha256": "5886f069eb5fecf5fc62f258a6ada2b40462d27636c9b7fcf2bbc48ae4f79e26"
+    },
+    {
+      "path": "src/composables/useAiFormatting.security.test.ts",
+      "sha256": "3c259d450ff8e49a373ce081e7573c6bc20a80f2cd7f220922669cad1f621926"
+    },
+    {
+      "path": "src/composables/useAiFormatting.test.ts",
+      "sha256": "f79c0729f37f7a0873ddee14ecc247b86b3c2496386848336c8c2ad6ba180fa2"
+    },
+    {
+      "path": "src/composables/useAiFormatting.ts",
+      "sha256": "c6f1beb003c57bd2af52cdeba2e177c1ed9a2bdbc016973105016475f3310b2b"
+    },
+    {
+      "path": "src/composables/useBreakpoint.ts",
+      "sha256": "78bb06cf5197852b60504e719e0d86647de54e360fbe1e23ab53890deca15243"
+    },
+    {
+      "path": "src/composables/useClipboard.test.ts",
+      "sha256": "ac876b5a9ce59e31786246141a8195a21ffe1aca7e91124c2d3216605f59349c"
+    },
+    {
+      "path": "src/composables/useClipboard.ts",
+      "sha256": "7b94092719561ffbae44d17251de3389b30add0a47790b0c16f2c58a8a9a8c40"
+    },
+    {
+      "path": "src/composables/useExport.ts",
+      "sha256": "cc008d3ddc8a14011acae8218899e9aa8285e7a4da4bf092ba8ce5cd03aea550"
+    },
+    {
+      "path": "src/composables/useImageReplace.ts",
+      "sha256": "e132c30fd6d6e91a7eb54f524bca49d6c898725132afb77ba95e31ed7ccacf75"
+    },
+    {
+      "path": "src/composables/useImageUpload.test.ts",
+      "sha256": "7313ae72a56628c1d8860adbc646939b8d45fc6e5bec3c1c652a2cbbe6486e57"
+    },
+    {
+      "path": "src/composables/useImageUpload.ts",
+      "sha256": "d133a65a5b0fdd0f8b70d7dcc2d23b400e8489b71530403646aec6155d38417e"
+    },
+    {
+      "path": "src/composables/useMarkdownAnalyzer.test.ts",
+      "sha256": "e5dfef464f4b6a92fa1db28aaf18a906972a1b8ec1b7517d0b11f136fadf966c"
+    },
+    {
+      "path": "src/composables/useMarkdownAnalyzer.ts",
+      "sha256": "62865da7cc3f708cec9d5b193a02955b41f38b82a418189e67f0e72968362696"
+    },
+    {
+      "path": "src/composables/useMarkdownCommands.ts",
+      "sha256": "7d21e3b2c4f9347289ea56c8d25eea9ade1f14de87676944850421f2039bd4d5"
+    },
+    {
+      "path": "src/composables/useMarkdownWarnings.test.ts",
+      "sha256": "cd82fd0c46267e0a622d3e9fd3252a477226ddf34e42de579b7b3cb89fc65670"
+    },
+    {
+      "path": "src/composables/useMarkdownWarnings.ts",
+      "sha256": "6e5d6d4b5e6d6228cb86f72fc13f1a7365df55405a96247a9fd244781f10f81c"
+    },
+    {
+      "path": "src/composables/useMimoStream.security.test.ts",
+      "sha256": "4d79a138af307007e8af1696cfa8db5705614d8f4bb46aad51154f566dcd8f21"
+    },
+    {
+      "path": "src/composables/useMimoStream.test.ts",
+      "sha256": "8b68bef3fb8ab380465fbde093910333f243668b87588d891e1eb110b8447041"
+    },
+    {
+      "path": "src/composables/useMimoStream.ts",
+      "sha256": "eea909c78699e8752c500490741e0831a4c512941c184f85852797fbf8c94996"
+    },
+    {
+      "path": "src/composables/useModalFocus.test.ts",
+      "sha256": "d7fa0370b818a975d87ec242e7779fea64db18900e705ccad4f34030e7ee6e2f"
+    },
+    {
+      "path": "src/composables/useModalFocus.ts",
+      "sha256": "2a1a5e55554f89c58c737c74c2f2a202aa2fcabee77b688ae555542dd45dd7c8"
+    },
+    {
+      "path": "src/composables/usePlainText.test.ts",
+      "sha256": "c4cfcc601c1c0334c319b78c6438927565888ce67a51744675fbc28ee80ff031"
+    },
+    {
+      "path": "src/composables/usePlainText.ts",
+      "sha256": "31179c53beb6e9636e80ca892bea928106e794988ee32c6fb9a2968a663a7a2f"
+    },
+    {
+      "path": "src/composables/useSmartFormat.ts",
+      "sha256": "b16a978601d94511676b6bef8ad2cb0a068d4b044516d5c8488a1a836587ce98"
+    },
+    {
+      "path": "src/config/designThemes.ts",
+      "sha256": "dbe1e7bd5f41aacafab610d3d4f5502b21af56f3e71bc761b38e17f55bf5d20f"
+    },
+    {
+      "path": "src/config/models.ts",
+      "sha256": "647771b0c0a5c4dbe3dcf9212824679b6090c1077b68701a063f24a88eafa9f0"
+    },
+    {
+      "path": "src/config/templates.ts",
+      "sha256": "4da89abd13dc802d9a9060c3d59aae59f4d3523d42ee356b7dcf9389c34f65d9"
+    },
+    {
+      "path": "src/config/themes.ts",
+      "sha256": "3bcd35ff3e42cf5eab9d4a1e08a66c7420160583ddeb4ba3e93530d0073aa83d"
+    },
+    {
+      "path": "src/config/typography.ts",
+      "sha256": "aabc6ceb27bbc84367e18fa74acd1bbc1b5de13cb51ff67a28b972cb5060c17f"
+    },
+    {
+      "path": "src/main.ts",
+      "sha256": "e45284c2443caaff2c22283c087091eb541ae7604cdd0bb9cc08dd741eb383b2"
+    },
+    {
+      "path": "src/services/feedback-protocol.ts",
+      "sha256": "61e4247712635c183b2112934ec2f07cd360e42862bf48d017da1a9baaf2028a"
+    },
+    {
+      "path": "src/services/feedback.security.test.ts",
+      "sha256": "4da79ca89ae645e2f6dbdcb825e94c108410aebf601e9b983fe1a45f7e53e717"
+    },
+    {
+      "path": "src/services/feedback.test.ts",
+      "sha256": "2d336f86e0de58fd05404dad1e29aca5e49813d5fdbc132df52360e8dbb373b0"
+    },
+    {
+      "path": "src/services/feedback.ts",
+      "sha256": "3257d7b900a31203897d242bd0a661025609abedd5df82cea958d8b53ba8d1ad"
+    },
+    {
+      "path": "src/services/wechatRenderer.test.ts",
+      "sha256": "19000a4f18ee3ef322e0983b0fbaaa81ef1874055f5b8c07f1b34aa51f6e4f83"
+    },
+    {
+      "path": "src/services/wechatRenderer.ts",
+      "sha256": "c9965c5716d5a5daf1cd8039a0cf2135c036402195eb206bf2f18df7fded1497"
+    },
+    {
+      "path": "src/stores/drafts.test.ts",
+      "sha256": "c41dcc5069bf424307273c5fb21645828b612487313b5d631b37c53c84d28c16"
+    },
+    {
+      "path": "src/stores/drafts.ts",
+      "sha256": "7055403673b7612f46ef346d23e118008ddf1e883600bfb4f6c15f3d2d795d31"
+    },
+    {
+      "path": "src/stores/editor.test.ts",
+      "sha256": "ce822ba70a2d8199b2088c37095f9e2db344e5e4e6d65bdee9a89699efd4dadc"
+    },
+    {
+      "path": "src/stores/editor.ts",
+      "sha256": "7afc95a3f5adfea6e9ba70df2f88380c4e71a002b4b4e4908dfa59098f56be90"
+    },
+    {
+      "path": "src/stores/settings.test.ts",
+      "sha256": "3c54dba757a9b4902bd1a4f347ed7d964222df4bde6ed4a46895ac699f976d99"
+    },
+    {
+      "path": "src/stores/settings.ts",
+      "sha256": "f49e91b5aa1324b605b74b790416da50b95032e914b1e57f007a242340aba1e8"
+    },
+    {
+      "path": "src/stores/theme.ts",
+      "sha256": "852ff903ffb2b51d48b5c6ef42c328e8d70fa316b232855ddcbd675544b06c80"
+    },
+    {
+      "path": "src/stores/ui.ts",
+      "sha256": "12665aa9fd465bd8e4f131c44cda79b574fa77f37f02e266d0aa3a2370cf1c6e"
+    },
+    {
+      "path": "src/styles/main.css",
+      "sha256": "a2b8748078c94056fe7ffbc826af4b329fd2ba42b8a38fda532e3bea938c10af"
+    },
+    {
+      "path": "src/types/index.ts",
+      "sha256": "a25f4a7bf48bea8cc0b605539507d8354631fc2b0e520b3c8a0032e357346675"
+    },
+    {
+      "path": "src/utils/articleStructure.test.ts",
+      "sha256": "7f9d366284cd32def816aff6bd14d27091d54ba3fd8ac2b0ab0bc18067df15ef"
+    },
+    {
+      "path": "src/utils/articleStructure.ts",
+      "sha256": "f0460404a0e194019fc783de36d5b0a120d633a97e5667f8cc382a98c7e0d1fa"
+    },
+    {
+      "path": "src/utils/markdownInspection.ts",
+      "sha256": "8a47d4a21ff02bf6bafb96b6ab7b295840c3c861a3b51594bbb6145e13823ea9"
+    },
+    {
+      "path": "src/utils/markdownRenderer.regression.test.ts",
+      "sha256": "77e4cb5afbce64f99356d347fd46672d770bd80753bea80986ca3cb9791764ce"
+    },
+    {
+      "path": "src/utils/markdownRenderer.test.ts",
+      "sha256": "4813d934841f736d507e396478440f89c71873bfa0bb369e15658693e41ab993"
+    },
+    {
+      "path": "src/utils/markdownRenderer.ts",
+      "sha256": "2ccf41b7583f4157398104073662e1d8b556f7c65b178c953d43ac8a20a9558c"
+    },
+    {
+      "path": "src/utils/preloadRecovery.test.ts",
+      "sha256": "6133294754388b505b196875e53086a1f6672d859513b16d5933ae5662a3dd94"
+    },
+    {
+      "path": "src/utils/preloadRecovery.ts",
+      "sha256": "a12a1ce13a63049ab4acf00310cee1df662e5910542defd91c1d2b2b30247224"
+    },
+    {
+      "path": "src/utils/themeComponents.test.ts",
+      "sha256": "2659a78606e1d8bf2381f14d9983d8e43ad8bab96a7691a57b8a84e7dc3ebcf5"
+    },
+    {
+      "path": "src/utils/themeComponents.ts",
+      "sha256": "4b9037884ae16908d7509486d77dcec2f739cb199aaecd88fa6f112f5f14adac"
+    },
+    {
+      "path": "src/utils/wechatHtml.security.test.ts",
+      "sha256": "c6babae9ca90edaefc9f01c5f3991c411a8a4201df89fcc6c24b30819cf866ba"
+    },
+    {
+      "path": "src/utils/wechatHtml.test.ts",
+      "sha256": "a3f46e1ef88afb3c3ab538cccaaa5eeac5896aaaf613baf0656899f58b0bd53a"
+    },
+    {
+      "path": "src/utils/wechatHtml.ts",
+      "sha256": "5539e0a2c81c9fa6d3c8c9079332a742bb78dfba23c23b120d6cb8ad78953f7e"
+    },
+    {
+      "path": "dist/assets/AgentControlPanel-CZTlB87K.css",
+      "sha256": "e2e18b9ac11640e7656a048952b796fdc9eb0c69ce60dcbfd9edf14275d6740c"
+    },
+    {
+      "path": "dist/assets/AgentControlPanel-SEy2jsNZ.js",
+      "sha256": "c3382bde619d9ed4709b2509b4d0199f17ed98ed3d5fcdd63d4efd775cb05c5b"
+    },
+    {
+      "path": "dist/assets/AppIcon-nssLk0SO.js",
+      "sha256": "8f8164ad2d8bcbf04408ff5d4fb5ee1e119c943a653c1c053bbfe8ff5b5d86fd"
+    },
+    {
+      "path": "dist/assets/editor-core-BBsQRya8.js",
+      "sha256": "706daf0198d35311139c8091f9f3a047e1887311484c4c8fd4c3e25b958bf234"
+    },
+    {
+      "path": "dist/assets/EditorPane-Bh6vlTmk.css",
+      "sha256": "963849479de43b0280cb56093f9d3224d499db0c34c0fc2aaeb01e952e52e3f4"
+    },
+    {
+      "path": "dist/assets/EditorPane-C67OOukr.js",
+      "sha256": "49ffe306b7dec7cf0d518acf72a1db463f17cbe150a13f5d0878d4f89f889835"
+    },
+    {
+      "path": "dist/assets/FeedbackModal-Bvd1hBJH.js",
+      "sha256": "4e5a5072d6f2121c76f81649cbcacbfa4d271da2a986fa09f184fcb90162a636"
+    },
+    {
+      "path": "dist/assets/FeedbackModal-Dx4E6O6Z.css",
+      "sha256": "fca5a051936c2287da982022f46145a51852e054470271abaf2b5fb426a40c58"
+    },
+    {
+      "path": "dist/assets/index-DTsy0Q_B.css",
+      "sha256": "2b641e5c28fc790a259e4c3aac331aad2faa5f7f70a93395960e78eef9b858a7"
+    },
+    {
+      "path": "dist/assets/index-USW3rbaI.js",
+      "sha256": "a057b9b25ffa1953531e3ce22969a8e85226af816a622a3428d992f252d8ef84"
+    },
+    {
+      "path": "dist/assets/PreflightModal-D8aTqgC-.js",
+      "sha256": "b5cbc474e66135580f1270728186cad7f1cdf110dc9aaff31cece71f7aa33f71"
+    },
+    {
+      "path": "dist/assets/useModalFocus-DfKafodZ.js",
+      "sha256": "a3a5fc361bf2a857353c768a3deae53138b86397306220d7a39ef8cbbe69430a"
+    },
+    {
+      "path": "dist/index.html",
+      "sha256": "82e097a7e3c8c4c4e74ee26a5dbe42a82be9b5c50c4d424fe988535223d3ca8f"
+    },
+    {
+      "path": "scripts/agent-render.test.ts",
+      "sha256": "9d2097e269fa69e0656437e76e47e81ad32b0f005360aaef4092165cec4b4b89"
+    },
+    {
+      "path": "scripts/agent-render.ts",
+      "sha256": "947deb8c90557d0cbf0f37b4e6eec873fe9780f062aad20f21746376e149df59"
+    },
+    {
+      "path": "scripts/browser-smoke.mjs",
+      "sha256": "c9b285ab601b348e31981e17161c376beb5315b91d797aab3bda3ad8300307ad"
+    },
+    {
+      "path": "scripts/check-secrets.mjs",
+      "sha256": "7d70706ac18bf5cb32b27bd808c2fd4125116ea882d4059ce95ca6af64f75cb3"
+    },
+    {
+      "path": "scripts/editor-smoke.mjs",
+      "sha256": "3efca2a87306a966999378d94bac86c4934981153ce8359b46b981f855e51734"
+    },
+    {
+      "path": "scripts/feedback-inbox-core.test.ts",
+      "sha256": "d40d2d045928741fa66ab9d5a73f7121226c8d785ea9597693317b641ee75228"
+    },
+    {
+      "path": "scripts/feedback-inbox-core.ts",
+      "sha256": "6f5c26b591e7702727d5e8a87819d61b9c6b702c71b75bb4cb39fc56ec3b3a22"
+    },
+    {
+      "path": "scripts/feedback-inbox.ts",
+      "sha256": "275c0de166f984be6fbfca9c9f309b1ba729c3f35073c926129d202ac955fb41"
+    },
+    {
+      "path": "scripts/fixtures/e2e-test-mail.txt",
+      "sha256": "27bc5ea3eafe84412359e2a33914672a81d53226513a0f3c0b69a2234e5dd0f6"
+    },
+    {
+      "path": "scripts/fixtures/feedback-message.json",
+      "sha256": "6be2e2825721707ec66bed06a414cba1dc523a32499f4c5ff8839aa3570aba2c"
+    },
+    {
+      "path": "scripts/fixtures/wechat-regression-longform.md",
+      "sha256": "3fa20e8e81819d0f2637f9f025b84a9aac1cc80401190bf5294ba56cfec87abf"
+    },
+    {
+      "path": "scripts/render-core-fixtures.ts",
+      "sha256": "3788cbc8241601ba6cc0059f6d259e025218a5a8a7c08f07bbab8324064ec66f"
+    },
+    {
+      "path": "scripts/render-stress.ts",
+      "sha256": "d89000bf777c5a726771371906ce0379a3b1811561966b5a2e191dc5065a1ac7"
+    },
+    {
+      "path": "scripts/render-theme-gallery.ts",
+      "sha256": "b980c98cbf02d6bf3b7a3784c02b4bbfa64c92df481816d07392373b018abe7e"
+    },
+    {
+      "path": "scripts/render-wechat.test.ts",
+      "sha256": "51ae20255aeda0471edc88f41b706b08e4ee9d1c12870f8ce27c3a59b7f1f6dd"
+    },
+    {
+      "path": "scripts/render-wechat.ts",
+      "sha256": "3d8b211ffe0468831c6e08ee3513ab695ca01d80363c2cb4c77fae9eded47ba8"
+    }
+  ],
+  "browser": {
+    "Browser": "Chrome/157.0.8103.38",
+    "File-Path-Style": "windows",
+    "Protocol-Version": "1.3",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+    "V8-Version": "15.7.112.23",
+    "WebKit-Version": "537.36 (@a733b5afbb3ba618844ff8876b89ad1a774b2f18)",
+    "webSocketDebuggerUrl": "ws://127.0.0.1:43905/devtools/browser/06dcb148-e0ff-4ebf-8aa1-00d92f00a8bf"
+  }
+}

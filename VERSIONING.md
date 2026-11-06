@@ -29,6 +29,8 @@ The 2.1.0 release rebuilds tracked `docs/` from the release source. GitHub Pages
 
 TASK-54 AC2/AC4 continues source version `2.1.1` on a local branch: 44px mobile navigation and header actions, visible active navigation, a named mobile overflow disclosure, and a nine-theme CDP viewport regression baseline. Evidence and comparison notes: [2026-11-06 baseline](design/2026-11-06/README.md). This is an unpublished source patch; no push, Pages build/deployment, desktop packaging, Products promotion, or version bump is included. Electron remains frozen.
 
+TASK-54 AC3 separates the CodeMirror state/view engine from the async editor pane using the existing Rolldown output grouping. The largest editor chunk falls from 627,814 to 383,133 bytes; the separate core is 245,076 bytes, with no warning-threshold increase. Total JavaScript changes by +425 bytes. Build comparison and browser editing verification: [editor chunk evidence](design/2026-11-06-editor-chunks/README.md). The same unpublished-source boundary applies.
+
 ## 2.1.0 release
 
 Authorized by the user on 2026-09-27. Player Todo `TASK-44` tracks verification, the protected release PR, Windows artifacts, Pages deployment and Products promotion. [Release notes](release-notes/2.1.0.md) describe the shipped behavior. The sections below retain the pre-release audit/candidate snapshots; their unreleased status describes those earlier checkpoints, not the current release line.

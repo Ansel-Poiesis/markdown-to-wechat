@@ -1,0 +1,16 @@
+{
+  "cases": 23,
+  "failedCases": 0,
+  "interactions": 9,
+  "failedInteractions": 0,
+  "runtimeErrors": 0,
+  "sourceAndScriptFingerprintMismatches": [],
+  "afterAssetMismatches": [],
+  "screenshotsCompared": 29,
+  "screenshotDifferences": [
+    "desktop-1280x900-yuebai.png",
+    "mobile-320x568-dark.png",
+    "mobile-320x568-qiuhe.png",
+    "mobile-375x812-dark.png"
+  ]
+}

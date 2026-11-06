@@ -369,7 +369,11 @@ async function main() {
   if (!allPassed) process.exitCode = 1
 }
 
-main().catch((error) => {
-  console.error(`冒烟失败：${error instanceof Error ? error.message : String(error)}`)
-  process.exitCode = 1
-})
+export { findBrowser, startServer, startBrowser, connectCdp, evaluate, waitFor, click }
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(`冒烟失败：${error instanceof Error ? error.message : String(error)}`)
+    process.exitCode = 1
+  })
+}

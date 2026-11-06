@@ -1,0 +1,105 @@
+{
+  "generatedAt": "2026-11-06T03:51:01.812Z",
+  "cases": [
+    {
+      "viewport": {
+        "width": 1280,
+        "height": 900,
+        "mobile": false
+      },
+      "loadedEditorChunks": [
+        "EditorPane-C67OOukr.js",
+        "editor-core-BBsQRya8.js"
+      ],
+      "checks": [
+        {
+          "name": "编辑器与独立核心均已加载",
+          "passed": true
+        },
+        {
+          "name": "输入同步文章预览",
+          "passed": true
+        },
+        {
+          "name": "Ctrl+B 插入加粗模板",
+          "passed": true
+        },
+        {
+          "name": "Ctrl+Z 撤销格式操作",
+          "passed": true
+        },
+        {
+          "name": "Enter 延续Markdown列表",
+          "passed": true
+        },
+        {
+          "name": "自动保存原稿",
+          "passed": true
+        },
+        {
+          "name": "深色模式编辑器保留文稿",
+          "passed": true
+        },
+        {
+          "name": "刷新恢复原稿",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "mobile": true
+      },
+      "loadedEditorChunks": [
+        "EditorPane-C67OOukr.js",
+        "editor-core-BBsQRya8.js"
+      ],
+      "checks": [
+        {
+          "name": "编辑器与独立核心均已加载",
+          "passed": true
+        },
+        {
+          "name": "输入同步文章预览",
+          "passed": true
+        },
+        {
+          "name": "Ctrl+B 插入加粗模板",
+          "passed": true
+        },
+        {
+          "name": "Ctrl+Z 撤销格式操作",
+          "passed": true
+        },
+        {
+          "name": "Enter 延续Markdown列表",
+          "passed": true
+        },
+        {
+          "name": "自动保存原稿",
+          "passed": true
+        },
+        {
+          "name": "深色模式编辑器保留文稿",
+          "passed": true
+        },
+        {
+          "name": "手机预览切换",
+          "passed": true
+        },
+        {
+          "name": "切回编辑保留文稿",
+          "passed": true
+        },
+        {
+          "name": "刷新恢复原稿",
+          "passed": true
+        }
+      ]
+    }
+  ],
+  "runtimeErrors": [],
+  "browser": "Chrome/157.0.8103.38"
+}

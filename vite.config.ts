@@ -25,6 +25,20 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              // Keep the reusable editor engine separate from Markdown features
+              // and the Vue pane. Vite preloads both for the async EditorPane.
+              name: 'editor-core',
+              test: /node_modules[\\/]@codemirror[\\/](?:state|view)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
   },
   resolve: {
     alias: {

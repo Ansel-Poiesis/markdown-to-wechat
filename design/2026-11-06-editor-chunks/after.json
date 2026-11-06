@@ -1,0 +1,56 @@
+{
+  "baseCommit": "061b2d968ff2436563c9ca0f9b159c1f0ab1e82e",
+  "viteConfigSha256": "a64f36db8a1bbf04e78bf22ec0f92db92db7e4ebd564c31046ad83b0ab3743ab",
+  "files": [
+    {
+      "name": "AgentControlPanel-SEy2jsNZ.js",
+      "bytes": 10938,
+      "gzipBytes": 4966,
+      "sha256": "c3382bde619d9ed4709b2509b4d0199f17ed98ed3d5fcdd63d4efd775cb05c5b"
+    },
+    {
+      "name": "AppIcon-nssLk0SO.js",
+      "bytes": 99024,
+      "gzipBytes": 37507,
+      "sha256": "8f8164ad2d8bcbf04408ff5d4fb5ee1e119c943a653c1c053bbfe8ff5b5d86fd"
+    },
+    {
+      "name": "editor-core-BBsQRya8.js",
+      "bytes": 245076,
+      "gzipBytes": 77916,
+      "sha256": "706daf0198d35311139c8091f9f3a047e1887311484c4c8fd4c3e25b958bf234"
+    },
+    {
+      "name": "EditorPane-C67OOukr.js",
+      "bytes": 383133,
+      "gzipBytes": 137209,
+      "sha256": "49ffe306b7dec7cf0d518acf72a1db463f17cbe150a13f5d0878d4f89f889835"
+    },
+    {
+      "name": "FeedbackModal-Bvd1hBJH.js",
+      "bytes": 8107,
+      "gzipBytes": 3858,
+      "sha256": "4e5a5072d6f2121c76f81649cbcacbfa4d271da2a986fa09f184fcb90162a636"
+    },
+    {
+      "name": "index-USW3rbaI.js",
+      "bytes": 290325,
+      "gzipBytes": 92077,
+      "sha256": "a057b9b25ffa1953531e3ce22969a8e85226af816a622a3428d992f252d8ef84"
+    },
+    {
+      "name": "PreflightModal-D8aTqgC-.js",
+      "bytes": 3408,
+      "gzipBytes": 1503,
+      "sha256": "b5cbc474e66135580f1270728186cad7f1cdf110dc9aaff31cece71f7aa33f71"
+    },
+    {
+      "name": "useModalFocus-DfKafodZ.js",
+      "bytes": 1189,
+      "gzipBytes": 674,
+      "sha256": "a3a5fc361bf2a857353c768a3deae53138b86397306220d7a39ef8cbbe69430a"
+    }
+  ],
+  "totalBytes": 1041200,
+  "totalGzipBytes": 355710
+}

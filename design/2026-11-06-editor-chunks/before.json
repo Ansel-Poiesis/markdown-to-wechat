@@ -1,0 +1,49 @@
+{
+  "baseCommit": "061b2d968ff2436563c9ca0f9b159c1f0ab1e82e",
+  "files": [
+    {
+      "name": "AgentControlPanel-C4Jm-ZIy.js",
+      "bytes": 10938,
+      "gzipBytes": 4966,
+      "sha256": "fb0f6c4d1ddce7469fc15df973b5f2a956ee08028c3789aa02c88520cae643ce"
+    },
+    {
+      "name": "AppIcon-nssLk0SO.js",
+      "bytes": 99024,
+      "gzipBytes": 37507,
+      "sha256": "8f8164ad2d8bcbf04408ff5d4fb5ee1e119c943a653c1c053bbfe8ff5b5d86fd"
+    },
+    {
+      "name": "EditorPane-C6auiz3g.js",
+      "bytes": 627814,
+      "gzipBytes": 214358,
+      "sha256": "d8b216c7f54131b5da85c4667da8bf4c05b60e68ef2120d53cc653b4a2eee060"
+    },
+    {
+      "name": "FeedbackModal-DB2x3hJm.js",
+      "bytes": 8107,
+      "gzipBytes": 3858,
+      "sha256": "c778d10f048beea7aa5ab0054fb83276e4960c8a34e71499a71d56b21532ea8d"
+    },
+    {
+      "name": "index-BMsDvpmJ.js",
+      "bytes": 290295,
+      "gzipBytes": 92061,
+      "sha256": "bd3499a771c44614b12b5dca9300f9df4228cdf53f4b701972fe0fb7fb0ded29"
+    },
+    {
+      "name": "PreflightModal-DEPzJWl0.js",
+      "bytes": 3408,
+      "gzipBytes": 1504,
+      "sha256": "6f3233da3462f8ac088778a5ab264a1a8660a1614939ea7e48b465b4515dbee6"
+    },
+    {
+      "name": "useModalFocus-DfKafodZ.js",
+      "bytes": 1189,
+      "gzipBytes": 674,
+      "sha256": "a3a5fc361bf2a857353c768a3deae53138b86397306220d7a39ef8cbbe69430a"
+    }
+  ],
+  "totalBytes": 1040775,
+  "totalGzipBytes": 354928
+}
