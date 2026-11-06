@@ -268,7 +268,7 @@ watch(
   <template v-else>
     <main
       class="flex flex-col min-h-0 w-full max-w-[100vw] overflow-hidden"
-      style="height: calc(100dvh - 64px - 48px - env(safe-area-inset-bottom, 0px))"
+      style="height: calc(100dvh - 64px - 56px - env(safe-area-inset-bottom, 0px))"
     >
       <div v-show="mobileTab === 'editor'" class="flex-1 min-h-0 w-full min-w-0">
         <EditorPane
@@ -295,7 +295,7 @@ watch(
     </main>
 
     <!-- Mobile tab bar -->
-    <nav class="mobile-nav safe-area-bottom" aria-label="工作区切换">
+    <nav class="mobile-nav" aria-label="工作区切换">
       <button
         v-for="tab in ['editor', 'preview', 'inspector'] as const"
         :key="tab"
@@ -393,21 +393,17 @@ watch(
   }
 }
 
-.safe-area-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 0);
-}
-
 .mobile-nav {
   position: fixed;
   inset: auto 0 0;
   z-index: 50;
   width: 100%;
   max-width: 100vw;
-  height: calc(48px + env(safe-area-inset-bottom, 0px));
+  height: calc(56px + env(safe-area-inset-bottom, 0px));
   display: flex;
   align-items: stretch;
   overflow: hidden;
-  padding: 5px 8px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
   gap: 8px;
   background: var(--color-surface);
   box-shadow: 0 -3px 12px var(--neo-dark);
@@ -417,7 +413,7 @@ watch(
   position: relative;
   flex: 1;
   min-width: 0;
-  height: 100%;
+  min-height: 44px;
   border-radius: 10px;
   display: flex;
   flex-direction: column;
@@ -448,7 +444,8 @@ watch(
 }
 
 .mobile-nav__button--active::before {
-  background: transparent;
+  background: var(--color-accent);
+  border-radius: 2px;
 }
 
 .mobile-nav__button:focus {

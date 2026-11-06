@@ -186,7 +186,7 @@ npm run build:electron
 
 `verify` 依次运行 TypeScript、Oxlint、ESLint、Vitest、生产构建和敏感信息扫描。`build:web` 生成 GitHub Pages 使用的 `docs/` 目录。
 
-`npm run audit:dependencies` 单独核查当前依赖公告；浏览器冒烟每次先重建当前源码。无头浏览器 `--window-size` 截图不能替代真实设备视口、交互和公众号后台验收。
+`npm run audit:dependencies` 单独核查当前依赖公告；浏览器冒烟每次先重建当前源码，以本机 Chrome/Edge 的 CDP 设置 CSS viewport 和触摸模拟，覆盖九主题×桌面/手机及边界宽度。需要 Node.js 22+；截图、DOM 和哈希回执写入 `browser-smoke/`。复跑和对比入口见 [2026-11-06 视觉基线](design/2026-11-06/README.md)。浏览器模拟不替代物理手机和公众号后台验收。
 
 渲染器采用公众号常用 Markdown 子集，未声明完整 CommonMark/GFM 兼容。输入最多 2 Mi 字符、50,000 行，单篇最多 10,000 个行内格式标记与 20,000 个结构 token，生成 HTML 最多 4 Mi 字符；超过预算会保留原稿并暂停输出。界面明确显示保存失败，代码内容不会在首次输入时自动改写。压力数据与语法边界见审计报告。
 

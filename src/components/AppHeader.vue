@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { useClipboard } from '@/composables/useClipboard'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -16,7 +16,14 @@ const props = defineProps<{
 const emit = defineEmits<{ exportHtml: []; feedback: []; 'agent-control': [] }>()
 
 const ui = useUiStore()
+const moreActions = ref<HTMLDetailsElement>()
 const { copyRenderedHtml } = useClipboard()
+
+function closeMoreActions(restoreFocus = false) {
+  if (!moreActions.value) return
+  moreActions.value.open = false
+  if (restoreFocus) moreActions.value.querySelector('summary')?.focus()
+}
 
 const hasBlockingWarnings = computed(() => props.warnings.some((w) => w.level === 'danger'))
 
@@ -87,7 +94,7 @@ function handleExport() {
         </button>
         <button
           type="button"
-          class="header-icon-button"
+          class="header-icon-button header-desktop-action"
           title="提交反馈"
           aria-label="提交反馈"
           @click="emit('feedback')"
@@ -96,7 +103,7 @@ function handleExport() {
         </button>
         <button
           type="button"
-          class="header-icon-button"
+          class="header-icon-button header-desktop-action"
           :title="ui.colorMode === 'dark' ? '切换到日间模式' : '切换到夜间模式'"
           :aria-label="ui.colorMode === 'dark' ? '切换到日间模式' : '切换到夜间模式'"
           @click="ui.toggleColorMode()"
@@ -105,7 +112,7 @@ function handleExport() {
         </button>
         <button
           type="button"
-          class="header-secondary-button"
+          class="header-secondary-button header-desktop-action"
           title="导出 HTML"
           aria-label="导出 HTML"
           :disabled="Boolean(renderError)"
@@ -114,6 +121,33 @@ function handleExport() {
           <AppIcon name="download" :size="14" />
           <span class="hidden sm:inline">导出</span>
         </button>
+        <details
+          ref="moreActions"
+          class="header-more-actions"
+          @keydown.esc.prevent="closeMoreActions(true)"
+        >
+          <summary class="header-more-actions__trigger" aria-label="更多操作" title="更多操作">
+            <AppIcon name="chevronDown" :size="16" />
+            <span>更多</span>
+          </summary>
+          <div class="header-more-actions__panel" @click.capture="closeMoreActions(true)">
+            <button type="button" class="header-more-actions__item" @click="emit('feedback')">
+              <AppIcon name="messageSquare" :size="16" />提交反馈
+            </button>
+            <button type="button" class="header-more-actions__item" @click="ui.toggleColorMode()">
+              <AppIcon :name="ui.colorMode === 'dark' ? 'sun' : 'moon'" :size="16" />
+              {{ ui.colorMode === 'dark' ? '切换到日间模式' : '切换到夜间模式' }}
+            </button>
+            <button
+              type="button"
+              class="header-more-actions__item"
+              :disabled="Boolean(renderError)"
+              @click="handleExport"
+            >
+              <AppIcon name="download" :size="16" />导出 HTML
+            </button>
+          </div>
+        </details>
         <button
           type="button"
           class="header-primary-button"
@@ -318,6 +352,76 @@ function handleExport() {
   outline-offset: 3px;
 }
 
+.header-more-actions {
+  display: none;
+  position: relative;
+}
+
+.header-more-actions__trigger {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 10px;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.header-more-actions__trigger::-webkit-details-marker {
+  display: none;
+}
+
+.header-more-actions[open] > summary {
+  color: var(--color-accent);
+  background: var(--color-surface-pressed);
+  box-shadow: var(--shadow-inset-soft);
+}
+
+.header-more-actions__trigger:focus-visible,
+.header-more-actions__item:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.header-more-actions__panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 180px;
+  padding: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-control);
+}
+
+.header-more-actions__item {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--color-text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.header-more-actions__item:hover {
+  background: var(--color-surface-hover);
+}
+
+.header-more-actions__item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 @media (max-width: 1179px) {
   .app-header__stats {
     display: none;
@@ -363,14 +467,17 @@ function handleExport() {
     gap: 4px;
   }
   .header-agent-button,
-  .header-secondary-button,
   .header-primary-button {
-    width: 34px;
-    min-width: 34px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
     padding: 0;
   }
-  .header-icon-button {
-    width: 30px;
+  .header-desktop-action {
+    display: none;
+  }
+  .header-more-actions {
+    display: block;
   }
 }
 

@@ -25,6 +25,10 @@ Authorized by the user as a small-version commit/push. Scope: project-wide walkt
 
 The 2.1.0 release rebuilds tracked `docs/` from the release source. GitHub Pages serves `main:/docs`; a release claim requires the deployed commit and online asset hashes, recorded in the Release manifest and Products release record. Source merge and deployment completion are separate states. The former 2.0.1 web build (`25bdac5`, included by tag commit `e07e866`) remains recoverable in Git and the historical Products snapshot.
 
+### 2026-11-06 local web maintenance patch
+
+TASK-54 AC2/AC4 continues source version `2.1.1` on a local branch: 44px mobile navigation and header actions, visible active navigation, a named mobile overflow disclosure, and a nine-theme CDP viewport regression baseline. Evidence and comparison notes: [2026-11-06 baseline](design/2026-11-06/README.md). This is an unpublished source patch; no push, Pages build/deployment, desktop packaging, Products promotion, or version bump is included. Electron remains frozen.
+
 ## 2.1.0 release
 
 Authorized by the user on 2026-09-27. Player Todo `TASK-44` tracks verification, the protected release PR, Windows artifacts, Pages deployment and Products promotion. [Release notes](release-notes/2.1.0.md) describe the shipped behavior. The sections below retain the pre-release audit/candidate snapshots; their unreleased status describes those earlier checkpoints, not the current release line.
