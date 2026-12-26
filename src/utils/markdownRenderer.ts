@@ -1,3 +1,4 @@
+import { isReadingPage, keepEnding, readingFont, readingLine, usesPhotoGroups } from '@/config/reading'
 import type { CodeTheme, ThemeBase } from '@/types'
 import { analyzeArticle, closingCodeFence, openingCodeFence } from '@/utils/articleStructure'
 import {
@@ -7,6 +8,7 @@ import {
   renderDivider,
   renderEndMark,
   renderImage,
+  renderPhotoGroup,
   renderList,
   renderQuote,
   renderSectionHeading,
@@ -33,6 +35,10 @@ export class MarkdownRenderLimitError extends Error {
 
 export function escapeHtml(value: string): string {
   return value
+    // Strip HTML5-disallowed C0/DEL control chars (e.g., pasted from PDF/OCR) so
+    // they never trigger parse5 control-character-in-input-stream blocks.
+    // oxlint-disable-next-line no-control-regex -- Intentional HTML5 control-char strip.
+    .replace(/[\u0001-\u0008\u000b\u000e-\u001f\u007f]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -233,20 +239,34 @@ export function highlightCode(
   return result.join('') + escapeHtml(code.slice(plainStart))
 }
 
-export function safeUrl(url: string): string {
+function hasUnsafeUrlChars(url: string): boolean {
+  if (!url || url.trim() !== url || /^[\\/]{2}/.test(url)) return true
+  for (let i = 0; i < url.length; i += 1) {
+    const code = url.charCodeAt(i)
+    if (code < 32 || code === 127) return true
+  }
+  return false
+}
+
+export function safeUrl(url: string, kind: 'link' | 'image' = 'link'): string {
   if (!url) return ''
-  const allowed = ['http:', 'https:', 'mailto:']
+  if (/^data:/i.test(url)) {
+    if (kind !== 'image') return ''
+    return /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/= \t\n\r]+$/i.test(url) ? url : ''
+  }
+  if (hasUnsafeUrlChars(url)) return ''
+  const allowed = kind === 'image' ? ['http:', 'https:'] : ['http:', 'https:', 'mailto:']
   try {
     const parsed = new URL(url, 'https://localhost/')
-    if (parsed.protocol === 'data:') {
-      return /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(url) ? url : ''
-    }
     if (allowed.includes(parsed.protocol)) return url
     return ''
   } catch {
-    if (url.startsWith('/') || url.startsWith('./') || url.startsWith('../')) return url
     return ''
   }
+}
+
+export function safeImageUrl(url: string): string {
+  return safeUrl(url, 'image')
 }
 
 interface LinkRegistry {
@@ -370,7 +390,9 @@ function parseInline(
           const match = /^(?:<([^<>\n]*)>|(\S+?))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?$/.exec(
             target,
           )
-          const href = match ? safeUrl(unescapeMarkdown(match[1] ?? match[2] ?? '')) : ''
+          const href = match
+            ? safeUrl(unescapeMarkdown(match[1] ?? match[2] ?? ''), image ? 'image' : 'link')
+            : ''
           if (!href) consume(targetEnd + 1, escapeHtml(text.slice(cursor, targetEnd + 1)))
           else if (image)
             consume(
@@ -534,7 +556,7 @@ function paragraphStyle(theme: ThemeBase): Record<string, string | number> {
   const marginBottom = Math.round(16 * spacing)
   const indent = typeof theme.textIndent === 'number' ? theme.textIndent : theme.textIndent ? 2 : 0
   const style: Record<string, string | number> = {
-    margin: `0 0 ${marginBottom}px`,
+    margin: usesPhotoGroups(theme.designKey) ? `0 ${theme.pageMargin ?? 0}px ${marginBottom}px` : `0 0 ${marginBottom}px`,
     color: theme.color,
     fontSize: `${theme.fontSize || 16}px`,
     lineHeight: themeLineHeight(theme, 1.85),
@@ -588,6 +610,20 @@ export function renderMarkdown(
   const footnotes: Array<{ id: string; content: string }> = []
   let html = ''
   const paragraph: string[] = []
+  const humanist = usesPhotoGroups(theme.designKey)
+  const reading = isReadingPage(theme.designKey)
+  let pause = false
+  let nextQuote = false
+  const photoLine = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)$/
+  const photos: Array<{image: string; caption: string}> = []
+  const flushPhotos = () => {
+    if (!photos.length) return
+    // Only explicit two- and three-line runs form groups. A long sequence
+    // of standalone figures must not be split into arbitrary triptychs.
+    if (photos.length <= 3) html += renderPhotoGroup(photos, renderContext)
+    else for (const photo of photos) html += renderPhotoGroup([photo], renderContext)
+    photos.length = 0
+  }
   let fence: ReturnType<typeof openingCodeFence>
   let codeLang = ''
   const codeBuffer: string[] = []
@@ -631,12 +667,24 @@ export function renderMarkdown(
 
   const flushParagraph = () => {
     if (!paragraph.length) return
-    consumeRenderToken(links)
-    html += inline(
-      'p',
-      parseInline(paragraph.join(' '), links, theme, linkMode),
-      paragraphStyle(theme),
-    )
+    if (reading) {
+      // One return keeps lines together, an empty line ends the group.
+      // A second empty line marks a change of scene.
+      paragraph.forEach((text, n) => {
+        consumeRenderToken(links)
+        const role = readingLine(theme, text, n + 1 < paragraph.length || nextQuote, n === 0 && pause)
+        html += inline('p', keepEnding(parseInline(text, links, theme, linkMode)), {
+          ...paragraphStyle(theme), ...role,
+        })
+      })
+    } else {
+      consumeRenderToken(links)
+      html += inline(
+        'p',
+        parseInline(paragraph.join(' '), links, theme, linkMode),
+        paragraphStyle(theme),
+      )
+    }
     paragraph.length = 0
   }
 
@@ -757,6 +805,27 @@ export function renderMarkdown(
     const raw = lines[i] ?? ''
     const line = raw.trim()
 
+    if (humanist && !fence) {
+      const photo = photoLine.exec(line)
+      const src = photo && safeImageUrl(photo[2] ?? '')
+      if (photo && src) {
+        flushParagraph()
+        flushAllLists()
+        consumeRenderToken(links)
+        const alt = photo[1] ?? ''
+        photos.push({
+          image: selfClosing(
+            'img',
+            { display:'block', width:'100%', maxWidth:'100%', height:'auto', margin:'0 auto' },
+            { src, alt },
+          ),
+          caption: escapeHtml(photo[3] ?? alt),
+        })
+        continue
+      }
+      flushPhotos()
+    }
+
     // Skip footnote definitions (already pre-scanned)
     if (footnoteDefLines.has(i)) continue
 
@@ -778,7 +847,9 @@ export function renderMarkdown(
     }
 
     if (!line) {
+      nextQuote = reading && (lines[i + 1] ?? '').trimStart().startsWith('>')
       flushParagraph()
+      nextQuote = false
       flushAllLists()
       continue
     }
@@ -805,7 +876,13 @@ export function renderMarkdown(
           return inline(
             'p',
             parseInline(part.replace(/\n/g, ' '), links, theme, linkMode),
-            paragraphStyle(theme),
+            humanist ? {
+              ...paragraphStyle(theme),
+              margin: `0 ${theme.pageMargin ?? 0}px 10px`,
+              color: theme.muted,
+              fontSize: `${Math.max(14,(theme.fontSize || 16) - 1)}px`,
+              letterSpacing: kind === 'lead' ? '1.5px' : theme.letterSpacing,
+            } : paragraphStyle(theme),
           )
         })
         .join('')
@@ -818,12 +895,12 @@ export function renderMarkdown(
       continue
     }
 
-    const imageOnly = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)$/.exec(line)
+    const imageOnly = photoLine.exec(line)
     if (imageOnly) {
       flushParagraph()
       flushAllLists()
       const alt = imageOnly[1] ?? ''
-      const safeSrc = safeUrl(imageOnly[2] ?? '')
+      const safeSrc = safeImageUrl(imageOnly[2] ?? '')
       if (safeSrc) {
         const image = selfClosing(
           'img',
@@ -929,7 +1006,9 @@ export function renderMarkdown(
     }
 
     if (/^>\s?/.test(line)) {
+      nextQuote = reading
       flushParagraph()
+      nextQuote = false
       flushAllLists()
       // Collect consecutive blockquote lines, support nesting
       const quoteLines: string[] = [line.replace(/^>\s?/, '')]
@@ -962,7 +1041,9 @@ export function renderMarkdown(
           } else if (quoteLine.trim()) {
             consumeRenderToken(links)
             content.push(
-              inline('p', parseInline(quoteLine, links, theme, linkMode), { margin: '0 0 8px' }),
+              inline('p', reading ? keepEnding(parseInline(quoteLine, links, theme, linkMode)) : parseInline(quoteLine, links, theme, linkMode), {
+                margin: reading && index === contentLines.length - 1 ? '0' : '0 0 8px',
+              }),
             )
           }
         }
@@ -1055,9 +1136,13 @@ export function renderMarkdown(
     }
 
     flushAllLists()
+    if (reading && !paragraph.length) {
+      pause = i >= 3 && !lines[i - 1]?.trim() && !lines[i - 2]?.trim()
+    }
     paragraph.push(line)
   }
 
+  flushPhotos()
   if (fence) flushCode()
   flushParagraph()
   flushAllLists()
@@ -1135,10 +1220,12 @@ export function renderMarkdown(
     html || inline('p', '开始输入 Markdown，右侧会实时预览。', paragraphStyle(theme)),
     {
       color: theme.color,
-      fontFamily: theme.fontFamily,
+      fontFamily: readingFont(theme),
       background: theme.canvas,
-      padding: hasPagePadding ? `18px ${pageMargin}px` : theme.canvas ? '18px' : undefined,
-      borderRadius: theme.canvas ? '8px' : undefined,
+      padding: humanist ? '0' : hasPagePadding ? `18px ${pageMargin}px` : theme.canvas ? '18px' : undefined,
+      borderRadius: !humanist && theme.canvas ? '8px' : undefined,
+      overflowWrap: humanist ? 'anywhere' : undefined,
+      letterSpacing: humanist ? theme.letterSpacing : undefined,
       fontSize: `${theme.fontSize || 16}px`,
       lineHeight: themeLineHeight(theme, 1.8),
     },

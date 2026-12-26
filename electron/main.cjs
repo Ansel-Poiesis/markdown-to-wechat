@@ -107,7 +107,8 @@ ipcMain.handle('mimo:format', async (event, request) => {
     !Number.isFinite(request.temperature) ||
     request.temperature < 0 ||
     request.temperature > 2 ||
-    !['low', 'medium', 'high'].includes(request.reasoningEffort)
+    !['low', 'medium', 'high'].includes(request.reasoningEffort) ||
+    (request.endpoint !== undefined && typeof request.endpoint !== 'string')
   ) {
     throw new Error('辅助排版请求格式无效')
   }
@@ -162,6 +163,15 @@ ipcMain.handle('mimo:format', async (event, request) => {
     let completed = false
     let streamBytes = 0
 
+    let lastProgressAt = -Infinity
+    let reportedLength = 0
+    const reportProgress = () => {
+      if (full.length === reportedLength || event.sender.isDestroyed()) return
+      event.sender.send('mimo:progress', { requestId: request.requestId, characters: full.length })
+      reportedLength = full.length
+      lastProgressAt = Date.now()
+    }
+
     const consume = (line) => {
       if (line.length > 256_000) throw new Error('辅助排版响应单条数据过长')
       const parsed = parseMimoEvent(line)
@@ -173,8 +183,7 @@ ipcMain.handle('mimo:format', async (event, request) => {
       if (parsed.token) {
         full += parsed.token
         if (full.length > 1_000_000) throw new Error('辅助排版输出过长')
-        if (!event.sender.isDestroyed())
-          event.sender.send('mimo:chunk', { requestId: request.requestId, text: full })
+        if (Date.now() - lastProgressAt >= 80) reportProgress()
       }
       if (parsed.done) completed = true
     }
@@ -201,6 +210,7 @@ ipcMain.handle('mimo:format', async (event, request) => {
     if (!completed) throw new Error('辅助排版响应未完整结束')
     if (!full.trim()) throw new Error('辅助排版没有返回有效内容')
     if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+    reportProgress()
     return full.trim()
   } catch (error) {
     if (timedOut) throw new Error('辅助排版服务超时')
@@ -219,6 +229,7 @@ ipcMain.on('mimo:cancel', (event, requestId) => {
   } catch {
     return
   }
+  if (typeof requestId !== 'string') return
   activeMimoRequests.get(requestId)?.abort()
 })
 
@@ -235,7 +246,9 @@ ipcMain.handle('feedback:open-email', async (event, mailto) => {
     [...url.searchParams.keys()].some((key) => !['subject', 'body'].includes(key)) ||
     url.searchParams.getAll('subject').length > 1 ||
     url.searchParams.getAll('body').length > 1 ||
-    /[\r\n]/.test(url.searchParams.get('subject') || '')
+    /[\r\n]/.test(url.searchParams.get('subject') || '') ||
+    (url.searchParams.get('subject') || '').includes('\0') ||
+    (url.searchParams.get('body') || '').includes('\0')
   ) {
     throw new Error('反馈收件地址无效')
   }
@@ -280,7 +293,14 @@ function createWindow() {
   }
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    try {
+      const parsed = new URL(url)
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        void shell.openExternal(parsed.toString())
+      }
+    } catch {
+      // Ignore malformed external URLs.
+    }
     return { action: 'deny' }
   })
   mainWindow.webContents.on('will-navigate', (event, url) => {

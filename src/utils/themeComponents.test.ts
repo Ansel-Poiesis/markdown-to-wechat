@@ -18,6 +18,9 @@ const keys: DesignThemeKey[] = [
   'haitang',
   'shupian',
   'liujin',
+  'renwen',
+  'shuye',
+  'duizhao',
 ]
 
 function textContent(html: string): string {
@@ -65,7 +68,7 @@ describe('Chinese editorial theme collection', () => {
         'COLOR',
       ),
     )
-    expect(new Set(structures).size).toBe(9)
+    expect(new Set(structures).size).toBe(keys.length)
     expect(
       new Set(STYLE_PRESETS.map((preset) => preset.settings.lineHeight)).size,
     ).toBeGreaterThanOrEqual(5)
@@ -101,6 +104,17 @@ describe('Chinese editorial theme collection', () => {
     expect(output.valid).toBe(true)
     expect(output.html).toContain('alt="测试图说明"')
     expect(textContent(output.html)).toContain('测试图说明')
+  })
+
+  it('renders literal tags once in callout titles and captions, keeping inline title formatting', () => {
+    const output = renderWechatMarkdown(
+      '::: note **标注** <sample> & 注释\n正文\n:::\n\n![<sample> & 图片](https://example.invalid/a.png)',
+    )
+    expect(output.valid).toBe(true)
+    expect(output.html).toContain('&lt;sample&gt;')
+    expect(output.html).toContain('<strong')
+    expect(textContent(output.html)).toContain('标注 <sample> & 注释')
+    expect(textContent(output.html)).toContain('<sample> & 图片')
   })
 
   it('retains independent component overrides without restoring removed English furniture', () => {

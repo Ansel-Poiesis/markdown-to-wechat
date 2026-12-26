@@ -4,12 +4,12 @@
 
 **把 Markdown 原稿变成可直接粘贴到微信公众号的精排内容。**
 
-本地优先 · 所见即所得 · 9 套组件化主题 · 网页与 CLI 共用渲染核心
+本地优先 · 所见即所得 · 12 套组件化主题 · 网页与 CLI 共用渲染核心
 
 [**在线使用**](https://ansel-poiesis.github.io/markdown-to-wechat/) · [快速开始](#快速开始) · [自动渲染](#自动渲染)
 
 [![quality](https://github.com/Ansel-Poiesis/markdown-to-wechat/actions/workflows/quality.yml/badge.svg)](https://github.com/Ansel-Poiesis/markdown-to-wechat/actions/workflows/quality.yml)
-![version](https://img.shields.io/badge/version-2.1.1-17795f)
+![version](https://img.shields.io/badge/candidate-2.2.0--rc.2-17795f)
 ![Vue](https://img.shields.io/badge/Vue-3.5-42b883?logo=vuedotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178c6?logo=typescript&logoColor=white)
 
@@ -17,7 +17,8 @@
 
 ## 版本状态
 
-- 当前源码版本：`2.1.1`（2026-09-29 源码小版本：全局核验、UI 细节与回归素材；未发布 Release/Pages/安装包）。
+- 本地源码候选为 `2.2.0-rc.2`，[书页和对照](人文排版.md)可按声音、字号和停顿排正文。与人文主题共用图位调整、主题能力查询和图文校样。线上页面及旧客户端保留各自的发布版本。
+- 既有源码线为 `2.1.1`（2026-09-29 源码小版本：全局核验、UI 细节与回归素材；未发布 Release/Pages/安装包）。
 - 正式发布线：`v2.1.0`。Windows x64 安装包与便携包见 [GitHub Release](https://github.com/Ansel-Poiesis/markdown-to-wechat/releases/tag/v2.1.0)。
 - 本版变更与验收边界见 [2.1.0 发布说明](release-notes/2.1.0.md)；历史版本保留在 Release 与 Products 归档中。
 
@@ -34,7 +35,7 @@
 | 能力 | 使用体验 |
 | --- | --- |
 | 三栏工作台 | 原稿、排版设置和输出预览同屏联动，减少来回切换 |
-| 9 套主题 | 秋河、朱简、松烟、月白、青黛、竹青纸本、海棠、薯片纸袋、流金 |
+| 12 套主题 | 秋河、朱简、松烟、月白、青黛、竹青纸本、海棠、薯片纸袋、流金、人文、书页、对照 |
 | 组件化排版 | 封面、目录、章节、引用、列表、表格和结尾可以独立组合 |
 | 微信兼容输出 | 生成内联 HTML，并在复制前检查不支持的标签、属性和 CSS |
 | 本地优先 | 草稿保存在当前浏览器；网页版不携带项目密钥，也不上传文章正文 |

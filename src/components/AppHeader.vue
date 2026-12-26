@@ -1,44 +1,24 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
-import { useClipboard } from '@/composables/useClipboard'
 import AppIcon from '@/components/ui/AppIcon.vue'
-import type { WarningItem, MarkdownStats } from '@/types'
+import type { MarkdownStats } from '@/types'
 
-const props = defineProps<{
-  renderedHtml: string
-  warnings: WarningItem[]
+defineProps<{
   stats: MarkdownStats
   renderError?: string
   agentControlOpen?: boolean
 }>()
 
-const emit = defineEmits<{ exportHtml: []; feedback: []; 'agent-control': [] }>()
+const emit = defineEmits<{ copyHtml: []; exportHtml: []; feedback: []; 'agent-control': [] }>()
 
 const ui = useUiStore()
 const moreActions = ref<HTMLDetailsElement>()
-const { copyRenderedHtml } = useClipboard()
 
 function closeMoreActions(restoreFocus = false) {
   if (!moreActions.value) return
   moreActions.value.open = false
   if (restoreFocus) moreActions.value.querySelector('summary')?.focus()
-}
-
-const hasBlockingWarnings = computed(() => props.warnings.some((w) => w.level === 'danger'))
-
-async function handleCopy() {
-  if (props.renderError) return
-  if (hasBlockingWarnings.value) {
-    ui.openModal('preflight')
-    return
-  }
-  await copyRenderedHtml(props.renderedHtml)
-}
-
-function handleExport() {
-  if (props.renderError) return
-  emit('exportHtml')
 }
 </script>
 
@@ -113,10 +93,10 @@ function handleExport() {
         <button
           type="button"
           class="header-secondary-button header-desktop-action"
-          title="导出 HTML"
+          :title="renderError || '导出 HTML'"
           aria-label="导出 HTML"
           :disabled="Boolean(renderError)"
-          @click="handleExport"
+          @click="emit('exportHtml')"
         >
           <AppIcon name="download" :size="14" />
           <span class="hidden sm:inline">导出</span>
@@ -142,7 +122,8 @@ function handleExport() {
               type="button"
               class="header-more-actions__item"
               :disabled="Boolean(renderError)"
-              @click="handleExport"
+              :title="renderError || '导出 HTML'"
+              @click="emit('exportHtml')"
             >
               <AppIcon name="download" :size="16" />导出 HTML
             </button>
@@ -151,10 +132,10 @@ function handleExport() {
         <button
           type="button"
           class="header-primary-button"
-          title="复制到公众号"
+          :title="renderError || '复制到公众号'"
           aria-label="复制到公众号"
           :disabled="Boolean(renderError)"
-          @click="handleCopy"
+          @click="emit('copyHtml')"
         >
           <AppIcon name="copy" :size="14" />
           <span class="hidden sm:inline">复制到公众号</span>

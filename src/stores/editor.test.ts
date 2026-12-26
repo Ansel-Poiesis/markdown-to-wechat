@@ -64,4 +64,34 @@ describe('editor backup persistence', () => {
     expect(localStorage.getItem('wechat-md-draft')).toBe('# 旧版本原稿')
     expect(store.persistenceError).not.toBeNull()
   })
+
+  it('restores each tab after interleaved writes while maintaining the shared v1 backup', () => {
+    function tabStorage() {
+      const data = new Map<string, string>()
+      return {
+        getItem: (key: string) => data.get(key) ?? null,
+        setItem: (key: string, value: string) => data.set(key, value),
+      }
+    }
+    function openTab(storage: ReturnType<typeof tabStorage>) {
+      vi.stubGlobal('sessionStorage', storage)
+      return useEditorStore(createPinia())
+    }
+    const firstTab = tabStorage()
+    const secondTab = tabStorage()
+    const legacy = { version: 1, draftId: 1, content: '旧备份', updatedAt: '2026-01-01T00:00:00Z' }
+    const key = 'wechat-md-workspace-backup'
+    localStorage.setItem(key, JSON.stringify(legacy))
+    const a = openTab(firstTab)
+    const b = openTab(secondTab)
+    expect(a.recovery).toEqual(legacy)
+    a.setContent('标签页 A')
+    b.setContent('标签页 B')
+    expect(openTab(firstTab).content).toBe('标签页 A')
+    expect(openTab(secondTab).content).toBe('标签页 B')
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({
+      version: 1,
+      content: '标签页 B',
+    })
+  })
 })

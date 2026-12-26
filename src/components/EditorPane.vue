@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import { computed, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
+import { usesPhotoGroups } from '@/config/reading'
 import { EditorView, basicSetup } from 'codemirror'
+import { createDocumentTextReader } from '@/utils/documentText'
+import { createFigureHistoryTracker } from '@/utils/figureHistory'
+import { inspectImagePlacement, placeImage, type ImageAction } from '@/utils/imagePlacement'
+import { embeddedImageFold } from '@/utils/embeddedImageFold'
 import { Compartment } from '@codemirror/state'
 import { markdown } from '@codemirror/lang-markdown'
 import { keymap } from '@codemirror/view'
@@ -32,6 +37,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: string]
   loadSample: []
   scroll: [ratio: number]
+  locateImage: [index: number, alt: string, altOccurrence?: number]
 }>()
 
 const editorHost = ref<HTMLDivElement>()
@@ -39,7 +45,14 @@ const editorStore = useEditorStore()
 const draftStore = useDraftStore()
 const settings = useSettingsStore()
 const ui = useUiStore()
+const readDocumentText = createDocumentTextReader()
 let view: EditorView | null = null
+const imageFoldCompartment = new Compartment()
+const imageFold = computed(() => (usesPhotoGroups(settings.activeStylePreset) ? embeddedImageFold : []))
+watch(imageFold, (extension) => {
+  view?.dispatch({ effects: imageFoldCompartment.reconfigure(extension) })
+})
+
 const colorModeCompartment = new Compartment()
 const editorStyle = computed(() => ({
   fontSize: `${Number(settings.fontSize) || 16}px`,
@@ -74,6 +87,82 @@ const {
     formatMode.value = 'none'
   },
 })
+
+const figureOpen = ref(false)
+const currentLine = ref(1)
+const lastFigureLine = ref(1)
+const figureHistory = createFigureHistoryTracker()
+const figureUndoDepth = ref(0)
+const canUndoFigure = computed(() => figureUndoDepth.value > 0)
+const figures = computed(() =>
+  usesPhotoGroups(settings.activeStylePreset) ? inspectImagePlacement(props.modelValue) : [],
+)
+const selectedFigure = computed(() => {
+  const match = figures.value.find(
+    (f) => currentLine.value >= f.startLine && currentLine.value <= f.endLine,
+  )
+  return (
+    match ?? figures.value.find((f) => f.startLine === lastFigureLine.value) ?? figures.value[0]
+  )
+})
+watch(selectedFigure, (f) => {
+  if (f) lastFigureLine.value = f.startLine
+})
+watch([() => draftStore.activeDraftId, () => settings.activeStylePreset], () => {
+  figureOpen.value = false
+  lastFigureLine.value = 1
+  figureHistory.reset()
+  figureUndoDepth.value = 0
+})
+
+function toggleFigure() {
+  figureOpen.value = !figureOpen.value
+  if (figureOpen.value && selectedFigure.value) locateFigure(selectedFigure.value.startLine)
+}
+
+// An image can occupy half the preview while its source fits on one line.
+// The editor's normal percentage scroll is not a useful locator here.
+async function revealFigure() {
+  await nextTick()
+  const selected = selectedFigure.value
+  if (!view || !figureOpen.value || !selected) return
+  const targetAlt = selected.alts[0] ?? ''
+  let index = 0
+  let altOccurrence = 0
+  for (const group of figures.value) {
+    if (group === selected) {
+      emit('locateImage', index, targetAlt, altOccurrence)
+      return
+    }
+    for (const alt of group.alts) {
+      if (alt === targetAlt) altOccurrence += 1
+    }
+    index += group.alts.length
+  }
+}
+
+function locateFigure(line: number) {
+  if (!view || line > view.state.doc.lines) return
+  view.dispatch({ selection: { anchor: view.state.doc.line(line).from }, scrollIntoView: true })
+  void revealFigure()
+}
+function adjustFigure(action: ImageAction) {
+  const f = selectedFigure.value
+  if (!view || !f || formatLoading.value) return
+  const doc = readDocumentText(view.state.doc)
+  if (doc !== props.modelValue && doc !== props.modelValue.replace(/\r\n?/g, '\n')) return
+  const change = placeImage(doc, f.startLine, action)
+  if (!change) return
+  view.dispatch(figureHistory.tagFigureChange({ ...change, scrollIntoView: true }))
+  figureUndoDepth.value = figureHistory.depth()
+  void revealFigure()
+}
+function undoFigure() {
+  if (!view || !canUndoFigure.value) return
+  const undid = figureHistory.undoFigure(view)
+  figureUndoDepth.value = figureHistory.depth()
+  if (undid) void revealFigure()
+}
 
 function handlePure() {
   const stripped = markdownToPlainText(props.modelValue)
@@ -145,13 +234,25 @@ async function insertImages(files: File[], target: EditorView, from: number, to 
       ui.showToast('处理图片期间原稿已变化，请重新粘贴或拖入图片。', 'warning')
       return
     }
-    const markdown = results.map((result) => result.markdown).join('\n\n')
+    const humanist = usesPhotoGroups(settings.activeStylePreset)
+    const grouped = humanist && (results.length === 2 || results.length === 3)
+    const lines = results.map(({ markdown }) =>
+      humanist ? markdown.slice(0, -1) + ' "")' : markdown,
+    )
+    const markdown = humanist
+      ? '\n\n' + lines.join(grouped ? '\n' : '\n\n') + '\n\n'
+      : lines.join('\n\n')
     target.dispatch({
       changes: { from, to, insert: markdown },
       selection: { anchor: from + markdown.length },
     })
     const size = results.reduce((total, result) => total + result.compressedSize, 0)
-    ui.showToast(`已插入 ${results.length} 张图片 (${formatFileSize(size)})`, 'success')
+    ui.showToast(
+      grouped
+        ? '已排成图组。图片行之间加空行即可拆开。'
+        : `已插入 ${results.length} 张图片 (${formatFileSize(size)})`,
+      'success',
+    )
   } catch (error) {
     if (view !== target) return
     ui.showToast(
@@ -172,10 +273,15 @@ onMounted(() => {
       formatKeymap,
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({ 'aria-label': 'Markdown 原稿编辑器' }),
+      imageFoldCompartment.of(imageFold.value),
       colorModeCompartment.of(ui.colorMode === 'dark' ? oneDark : []),
       EditorView.updateListener.of((update) => {
+        if (update.docChanged || update.selectionSet)
+          currentLine.value = update.state.doc.lineAt(update.state.selection.main.head).number
         if (update.docChanged) {
-          emit('update:modelValue', update.state.doc.toString())
+          figureHistory.onTransactions(update.transactions, true)
+          figureUndoDepth.value = figureHistory.depth()
+          emit('update:modelValue', readDocumentText(update.state.doc))
           showSaveState('保存中...')
         }
       }),
@@ -221,7 +327,7 @@ onBeforeUnmount(() => {
 watch(
   () => props.modelValue,
   (v, oldV) => {
-    if (view && v !== view.state.doc.toString()) {
+    if (view && v !== readDocumentText(view.state.doc)) {
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: v },
       })
@@ -326,6 +432,78 @@ watch(
         </button>
       </div>
     </div>
+    <div v-if="selectedFigure" class="figure-rail" role="group" aria-label="图片位置">
+      <button type="button" class="figure-toggle" :aria-expanded="figureOpen" @click="toggleFigure">
+        <AppIcon name="image" /> 调整图位
+        <span>{{ selectedFigure.alts[0] || '第 ' + selectedFigure.startLine + ' 行' }}</span>
+        <AppIcon name="chevronDown" />
+      </button>
+      <template v-if="figureOpen">
+        <select
+          :value="selectedFigure.startLine"
+          aria-label="选择图片或图组"
+          @change="locateFigure(Number(($event.target as HTMLSelectElement).value))"
+        >
+          <option v-for="(fig, i) in figures" :key="fig.startLine" :value="fig.startLine">
+            {{ i + 1 }}　{{
+              fig.alts.length > 1
+                ? fig.alts.length + (fig.alts.length > 3 ? ' 张单图　' : ' 张图组　')
+                : ''
+            }}{{
+              fig.alts
+                .map((alt) => alt || '未命名')
+                .join('、')
+                .slice(0, 60)
+            }}
+          </option>
+        </select>
+        <div class="figure-buttons">
+          <button
+            type="button"
+            :title="
+              selectedFigure.before
+                ? '移到这段之前　' + selectedFigure.before.slice(0, 60)
+                : '前面没有可跨过的段落'
+            "
+            :disabled="!selectedFigure.canEarlier || formatLoading"
+            @click="adjustFigure('earlier')"
+          >
+            提前一段
+          </button>
+          <button
+            type="button"
+            :title="
+              selectedFigure.after
+                ? '移到这段之后　' + selectedFigure.after.slice(0, 60)
+                : '后面没有可跨过的段落'
+            "
+            :disabled="!selectedFigure.canLater || formatLoading"
+            @click="adjustFigure('later')"
+          >
+            推后一段
+          </button>
+          <button
+            v-if="selectedFigure.canJoin"
+            type="button"
+            :disabled="formatLoading"
+            @click="adjustFigure('join')"
+          >
+            向后合组
+          </button>
+          <button
+            v-if="selectedFigure.alts.length > 1"
+            type="button"
+            :disabled="formatLoading"
+            @click="adjustFigure('split')"
+          >
+            拆开图组
+          </button>
+          <button type="button" :disabled="!canUndoFigure || formatLoading" @click="undoFigure">
+            撤销
+          </button>
+        </div>
+      </template>
+    </div>
     <div class="editor-scroll">
       <div class="editor-canvas">
         <div
@@ -366,6 +544,62 @@ watch(
 </template>
 
 <style scoped>
+.figure-rail {
+  margin: 0 14px 10px;
+  min-width: 0;
+}
+.figure-rail select {
+  width: 100%;
+  font-size: 1rem;
+  height: 44px;
+}
+.figure-rail button {
+  min-height: 44px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  font-size: 1rem;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+.figure-rail button:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+.figure-rail button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.figure-rail button:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
+.figure-toggle {
+  width: 100%;
+  padding-inline: 8px;
+}
+.figure-toggle span {
+  flex: 1;
+  text-align: right;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.figure-toggle[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.figure-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.figure-buttons button {
+  flex: 1 0 auto;
+  padding-inline: 7px;
+  background: var(--color-editor);
+}
+
 .editor-scroll {
   flex: 1;
   min-height: 0;
@@ -402,6 +636,14 @@ div :deep(.cm-editor) {
 }
 div :deep(.cm-editor.cm-focused) {
   outline: none;
+}
+div :deep(.cm-embedded-image) {
+  padding-inline: 0.4em;
+  border-radius: 0.35em;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-pressed);
+  font-family: inherit;
+  white-space: nowrap;
 }
 div :deep(.cm-content) {
   font-size: inherit;

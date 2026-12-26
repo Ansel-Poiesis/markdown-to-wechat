@@ -5,19 +5,40 @@ This file is the version-management entry for `markdown-to-wechat`.
 ## Canonical Sources
 
 - Source: this repository, `main`, with `origin` at `https://github.com/Ansel-Poiesis/markdown-to-wechat.git`.
-- Project record: `C:\Ansel_Work\10_Projects\00_Core\Poiesis\50-阿莱是台珍妮机\10-Project\02-markdown渲染器`.
-- Formal desktop releases: `C:\Ansel_Work\10_Projects\10_Products\markdown-to-wechat\release`.
-- Release candidates: `C:\Ansel_Work\10_Projects\10_Products\markdown-to-wechat\candidates`.
-
-No other local directory is a development or release source.
+- Local development checkout: repository root (maintained outside versioned release archives).
+- Product records, releases and candidates: local release archive outside this repository (`markdown-to-wechat-release`).
 
 ## Current State
 
 | Line | Version | Evidence | Status |
 | --- | --- | --- | --- |
+| Local source candidate | 2.2.0-rc.2 | TASK-6014 | Windows portable candidate and local web preview |
 | Source release line | 2.1.1 | merged to `main` on 2026-09-29 | Source-only minor version; no Release/Pages/desktop artifacts |
 | Desktop release line | 2.1.0 | GitHub Release and Products `RELEASES.md` | Installer, portable and SHA-256 manifest |
 | Historical desktop releases | 2.0.1 / 2.0.0 | Products `archive/<version>` and GitHub Releases | Retained for recovery |
+
+### 2026-12-26　2.2.0-rc.2 本机试排
+
+- 增加[书页和对照](人文排版.md)两套主题。可区分整行短句、句内强调、引文、段组与场景停顿。网页与命令行、Agent 任务和 PowerShell 包装入口共用主题标识。原十套保留。
+- 本机 Windows x64 便携候选（`candidates/2.2.0-rc.2`）使用独立草稿目录，未签名；离线单页构建产物置于隔离运行目录。未更新公开版本。
+- 类型检查、两项 lint、保密扫描、38 个文件的 338 个测试通过。离线脚本构建沿用上一版的 import.meta 提示，已在本机独立打开并切换十二套中的两套新主题。便携包验证了两篇原稿的字号、实际字体、移图、撤销和重载。微信后台和真机尚未核对。
+
+### 2026-12-26 · 2.2.0-rc.1 本地长文排版候选
+
+TASK-6003 衔接 TASK-5986。沿用本地工作版及 2.1.1 上的未发布维护补丁，基线 2bfca56。当前目录保留此前各轮改动，本次没有创建远端版本、提交、标签或修改已部署产物。原 Poiesis 工程记录目录在工作区迁移后未找到，现行工程记录在本文件和 Player Todo。版本号以 package.json 与 package-lock.json 根项为准。
+
+- 微信排版新增第十套「人文」主题。左栏调整图位可移、拆、合、撤销，预览跟随。长图像编码保留在底稿。编辑器图片解码允许本地 blob 图片。渲染 CLI 与 PowerShell 包装入口提供能力列表、图文校样和原件嵌入。操作见 [人文排版](人文排版.md)。
+- 交付位置为本地独立便携候选归档（`candidates/2.2.0-rc.1`）。仅本机 Windows x64，产品名和草稿目录与旧客户端隔离，未签名。打包使用隔离目录下的 Vite dist、正式主入口和 preload；仅 portable，ID com.mingchuan.markdown-wechat.candidate。Electron 42.7.0，Electron Builder 26.15.3。离线网页另置于隔离运行目录。旧启动脚本使用旧 docs。
+- 类型检查、双 lint、37 个测试文件共 326 项、保密扫描和构建通过。验证了便携程序自解压后的运行时和 app.asar 存在，另从包内的应用打开两个实稿，测试切换、读入、移图、拆合、撤销和预览。电子版工作稿载入 6 幅及 4 幅图。离线单脚本构建的 Vite 预载帮助文件有 import.meta 提示，已在 file 页面实开并切换十套中的人文主题。
+- 本机静态检查与实际微信粘贴分开判断。尚未在公众号后台实贴。未替换 2.1.0 产品，未发布网站或安装包。正式分发另需核实干净源码与提交、CI、全量客户端启动、微信后台实贴和授权。
+
+### 2026-12-05 local maintenance patch
+
+Round 2 builds on the uncommitted Round 1 work at `2bfca56`. Source version
+`2.1.1` now serializes cross-tab draft updates with Web Locks, retains the
+v1 recovery key and legacy draft array, and checks HTML safety before preview,
+copy, or export. The next release decision requires Ansel's approval. The
+desktop release line remains `2.1.0`.
 
 ### 2.1.1 source-only minor version (2026-09-29)
 

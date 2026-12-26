@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
-import { useClipboard } from '@/composables/useClipboard'
 import { useModalFocus } from '@/composables/useModalFocus'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import type { WarningItem, PreflightCounts } from '@/types'
@@ -9,12 +8,11 @@ import type { WarningItem, PreflightCounts } from '@/types'
 const props = defineProps<{
   warnings: WarningItem[]
   counts: PreflightCounts
-  html: string
+  confirmCopy: () => Promise<boolean>
   renderError?: string
 }>()
 
 const ui = useUiStore()
-const { copyRenderedHtml } = useClipboard()
 
 const isOpen = computed(() => ui.activeModals.preflight)
 const dialog = ref<HTMLElement>()
@@ -24,9 +22,9 @@ function close() {
   ui.closeModal('preflight')
 }
 
-async function confirmCopy() {
+async function copyAndClose() {
   if (props.renderError) return
-  if (await copyRenderedHtml(props.html)) close()
+  if (await props.confirmCopy()) close()
 }
 </script>
 
@@ -115,10 +113,10 @@ async function confirmCopy() {
             <button
               type="button"
               class="h-9 px-3.5 rounded-lg text-[13px] font-medium bg-accent text-accent-contrast border border-accent hover:bg-accent-hover hover:border-accent-hover transition-all inline-flex items-center justify-center gap-2"
-              @click="confirmCopy"
+              @click="copyAndClose"
               :disabled="Boolean(renderError)"
             >
-              {{ counts.danger ? '仍然复制' : '继续复制' }}
+              {{ renderError ? '复制已暂停' : counts.danger ? '仍然复制' : '继续复制' }}
             </button>
           </div>
         </section>

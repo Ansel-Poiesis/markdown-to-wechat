@@ -5,9 +5,10 @@ import { useSettingsStore } from '@/stores/settings'
 import AppIcon from '@/components/ui/AppIcon.vue'
 
 const props = defineProps<{
-  html: string
+  html: string | null
   error?: string
   scrollRatio?: number
+  figureTarget?: { index: number; alt: string; altOccurrence?: number }
 }>()
 
 const themeStore = useThemeStore()
@@ -75,6 +76,48 @@ function setPreviewDevice(device: 'desktop' | 'mobile') {
   settingsStore.previewZoom = device === 'mobile' ? '1.25' : '1'
   centerPreview()
 }
+
+// Locate the actual image after the editor selection and the preview have both settled.
+watch(
+  () => props.figureTarget,
+  (target, _, onCleanup) => {
+    const host = scrollHost.value
+    if (!host || !target) return
+    const images = Array.from(host.querySelectorAll<HTMLImageElement>('.preview-page img'))
+    const direct = images[target.index]
+    let image = direct && direct.alt === target.alt ? direct : undefined
+    if (!image) {
+      const matches = images.filter((candidate) => candidate.alt === target.alt)
+      const occurrence = target.altOccurrence ?? 0
+      image = matches[occurrence] ?? matches[0]
+    }
+    if (!image) return
+    const resolvedIndex = images.indexOf(image)
+    let frame = 0
+    const align = () => {
+      if (!host.contains(image)) return
+      const top = image.getBoundingClientRect().top - host.getBoundingClientRect().top
+      host.scrollTop += top - Math.min(144, host.clientHeight * 0.25)
+    }
+    const schedule = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(align)
+      })
+    }
+    // Earlier local images can still change the target's position while decoding.
+    const pending = images
+      .slice(0, resolvedIndex + 1)
+      .filter((i) => !i.complete && i.src.startsWith('data:'))
+    for (const i of pending) i.addEventListener('load', schedule, { once: true })
+    schedule()
+    onCleanup(() => {
+      cancelAnimationFrame(frame)
+      for (const i of pending) i.removeEventListener('load', schedule)
+    })
+  },
+  { flush: 'post' },
+)
 
 // Accept scroll ratio from parent (0-1)
 watch(
@@ -166,7 +209,7 @@ defineExpose({ scrollHost })
       >
         {{ error }}
       </p>
-      <div v-else class="preview-canvas" :style="previewCanvasStyle">
+      <div v-else-if="html !== null" class="preview-canvas" :style="previewCanvasStyle">
         <article
           class="preview-page"
           :style="{ ...previewStyle, background: themeStore.themeBase.canvas || '#ffffff' }"

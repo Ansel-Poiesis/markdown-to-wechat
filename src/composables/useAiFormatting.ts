@@ -103,8 +103,8 @@ export function useAiFormatting(options: UseAiFormattingOptions) {
       const formatted = await (options.formatClient || mimoFormatStream)(original, {
         apiKey: resolvedKey,
         signal: controller.signal,
-        onChunk: (text) => {
-          if (!controller.signal.aborted) progressCharacters.value = text.length
+        onProgress: (characters) => {
+          if (!controller.signal.aborted) progressCharacters.value = characters
         },
       })
       if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')

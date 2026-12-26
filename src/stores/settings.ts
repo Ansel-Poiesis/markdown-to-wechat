@@ -72,9 +72,9 @@ const COMPONENT_TOC_KEY = 'wechat-md-component-toc'
 const COMPONENT_END_MARK_KEY = 'wechat-md-component-end-mark'
 const COMPONENT_END_MARK_TEXT_KEY = 'wechat-md-component-end-mark-text'
 
-const VALID_PARAGRAPH_SPACINGS = [0.5, 1, 1.5, 2, 2.5]
+const VALID_PARAGRAPH_SPACINGS = [0.5, 1, 1.25, 1.5, 2, 2.5]
 const VALID_TEXT_INDENTS = [0, 1, 2, 3, 4]
-const VALID_LETTER_SPACINGS = ['', '0.6px', '1.2px', '2px', '4px']
+const VALID_LETTER_SPACINGS = ['', '0.6px', '0.8px', '1px', '1.2px', '2px', '4px']
 
 export type ColorPresetKind = 'text' | 'accent' | 'background'
 
@@ -95,6 +95,39 @@ export const DEFAULT_COLOR_PRESETS: Record<ColorPresetKind, string[]> = {
 
 export type StylePresetKey = DesignThemeKey
 
+const readingSettings = {
+  fontFamilyKey: 'sans',
+  lineHeight: 2.1,
+  pageMargin: 10,
+  textColor: '#222528',
+  mutedColor: '#646f7b',
+  borderColor: '#dbe1e8',
+  bgSoftColor: '#f0f4f8',
+  quoteBgColor: '#ffffff',
+  accentColor: '#3b5e99',
+  h1Mode: 'plain',
+  h2Mode: 'plain',
+  h3Mode: 'plain',
+  h4Mode: 'plain',
+  quoteMode: 'soft',
+  quoteMode2: 'fade',
+  textIndent: 0,
+  textJustify: false,
+  h1Color: '#222528',
+  h2Color: '#222528',
+  h3Color: '#222528',
+  h4Color: '#222528',
+  headingAccent: '#3b5e99',
+  quoteAccent: '#3b5e99',
+  letterSpacing: '0.8px',
+  paragraphSpacing: 1.25,
+  boldColor: '#3b5e99',
+  boldMode: 'color',
+  underlineColor: '#3b5e99',
+  underlineMode: 'solid',
+  canvasColor: '#ffffff',
+} as const
+
 export const STYLE_PRESETS: Array<{
   key: StylePresetKey
   label: string
@@ -102,6 +135,7 @@ export const STYLE_PRESETS: Array<{
   color: string
   settings: {
     fontFamilyKey: FontFamilyKey
+    fontSize?: number
     lineHeight: number
     pageMargin: number
     textColor: string
@@ -475,6 +509,37 @@ export const STYLE_PRESETS: Array<{
       canvasColor: '#fffdf8',
     },
   },
+  {
+    key: 'renwen',
+    label: '人文',
+    description: '白底疏排，蓝字点题，图与图之间留出停顿。',
+    color: '#3b5e99',
+    settings: { ...readingSettings },
+  },
+  {
+    key: 'shuye',
+    label: '书页',
+    description: '宋体叙述，灰色旁白。适合随笔和场景转换。',
+    color: '#38577c',
+    settings: {
+      ...readingSettings, fontFamilyKey: 'serif', fontSize: 17, lineHeight: 2.1,
+      pageMargin: 16, textColor: '#282b30', mutedColor: '#62676d', quoteAccent: '#5c646e',
+      accentColor: '#38577c', headingAccent: '#38577c', boldColor: '#38577c',
+      letterSpacing: '1px', paragraphSpacing: 1.5,
+    },
+  },
+  {
+    key: 'duizhao',
+    label: '对照',
+    description: '黑体陈述，宋体引文。适合访谈和实证对读。',
+    color: '#24645b',
+    settings: {
+      ...readingSettings, fontFamilyKey: 'sans', fontSize: 16, lineHeight: 1.95,
+      pageMargin: 14, textColor: '#2e3435', mutedColor: '#59605f', quoteAccent: '#292b2c',
+      accentColor: '#24645b', headingAccent: '#24645b', boldColor: '#24645b',
+      letterSpacing: '0.6px', paragraphSpacing: 1.25,
+    },
+  },
 ]
 
 export const useSettingsStore = defineStore('settings', () => {
@@ -533,7 +598,17 @@ export const useSettingsStore = defineStore('settings', () => {
     MAGAZINE_DEFAULTS.underlineMode,
   )
   const canvasColor = useStorage(CANVAS_COLOR_KEY, MAGAZINE_DEFAULTS.canvasColor)
-  const colorHistory = useStorage<string[]>(CUSTOM_COLOR_HISTORY_KEY, [])
+  const colorHistory = useStorage<string[]>(CUSTOM_COLOR_HISTORY_KEY, [], undefined, {
+    serializer: {
+      read(raw) {
+        const history: unknown = JSON.parse(raw)
+        return Array.isArray(history)
+          ? history.map(normalizeHexColor).filter(Boolean).slice(0, 6)
+          : []
+      },
+      write: JSON.stringify,
+    },
+  })
   const activeStylePreset = useStorage<StylePresetKey | ''>(STYLE_PRESET_KEY, 'qiuhe')
   const componentCover = useStorage<CoverVariant | ''>(COMPONENT_COVER_KEY, '')
   const componentSection = useStorage<SectionVariant | ''>(COMPONENT_SECTION_KEY, '')
@@ -547,6 +622,20 @@ export const useSettingsStore = defineStore('settings', () => {
   const colorPresets = useStorage<Record<ColorPresetKind, string[]>>(
     COLOR_PRESETS_KEY,
     DEFAULT_COLOR_PRESETS,
+    undefined,
+    {
+      serializer: {
+        read(raw) {
+          const saved = JSON.parse(raw) as Partial<Record<ColorPresetKind, unknown>> | null
+          return {
+            text: normalizePresetList(saved?.text, DEFAULT_COLOR_PRESETS.text),
+            accent: normalizePresetList(saved?.accent, DEFAULT_COLOR_PRESETS.accent),
+            background: normalizePresetList(saved?.background, DEFAULT_COLOR_PRESETS.background),
+          }
+        },
+        write: JSON.stringify,
+      },
+    },
   )
 
   if (!activeStylePreset.value) activeStylePreset.value = 'qiuhe'
@@ -600,14 +689,6 @@ export const useSettingsStore = defineStore('settings', () => {
     MAGAZINE_DEFAULTS.underlineColor,
   )
   canvasColor.value = validHexColorOrFallback(canvasColor.value, MAGAZINE_DEFAULTS.canvasColor)
-  colorPresets.value = {
-    text: normalizePresetList(colorPresets.value.text, DEFAULT_COLOR_PRESETS.text),
-    accent: normalizePresetList(colorPresets.value.accent, DEFAULT_COLOR_PRESETS.accent),
-    background: normalizePresetList(
-      colorPresets.value.background,
-      DEFAULT_COLOR_PRESETS.background,
-    ),
-  }
 
   const previewZoomComputed = computed({
     get: () => previewZoom.value,
@@ -640,7 +721,14 @@ export const useSettingsStore = defineStore('settings', () => {
   const applyStylePreset = (key: StylePresetKey) => {
     const preset = STYLE_PRESETS.find((item) => item.key === key)
     if (!preset) return
+    const previousPreset = STYLE_PRESETS.find((item) => item.key === activeStylePreset.value)
+    const previousDefaultSize = previousPreset?.settings.fontSize ?? MAGAZINE_DEFAULTS.fontSize
     const next = preset.settings
+    if (next.fontSize !== undefined) {
+      fontSize.value = next.fontSize
+    } else if (fontSize.value === previousDefaultSize) {
+      fontSize.value = MAGAZINE_DEFAULTS.fontSize
+    }
     fontFamilyKey.value = next.fontFamilyKey
     lineHeight.value = next.lineHeight
     pageMargin.value = next.pageMargin
@@ -751,18 +839,17 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 })
 
-function normalizeHexColor(color: string) {
+function normalizeHexColor(color: unknown) {
+  if (typeof color !== 'string') return ''
   const normalized = color.trim().toLowerCase()
   return /^#[0-9a-f]{6}$/.test(normalized) ? normalized : ''
 }
 
 function validHexColorOrFallback(value: unknown, fallback: string) {
-  return (typeof value === 'string' && normalizeHexColor(value)) || fallback
+  return normalizeHexColor(value) || fallback
 }
 
-function normalizePresetList(value: string[] | undefined, fallback: string[]) {
+function normalizePresetList(value: unknown, fallback: string[]) {
   const source = Array.isArray(value) ? value : []
-  return fallback.map(
-    (fallbackColor, index) => normalizeHexColor(source[index] || '') || fallbackColor,
-  )
+  return fallback.map((fallbackColor, index) => normalizeHexColor(source[index]) || fallbackColor)
 }

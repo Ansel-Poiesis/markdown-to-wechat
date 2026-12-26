@@ -16,7 +16,9 @@ describe('wechatHtml', () => {
   })
 
   it('detects partially unwrapped Chinese text', () => {
-    const result = validateWechatHtml('<section><span leaf="">已包裹</span><p>遗漏文字</p></section>')
+    const result = validateWechatHtml(
+      '<section><span leaf="">已包裹</span><p>遗漏文字</p></section>',
+    )
     expect(result.valid).toBe(false)
     expect(result.issues.some((issue) => issue.text.includes('未使用 span leaf'))).toBe(true)
   })
@@ -57,5 +59,18 @@ describe('wechatHtml', () => {
     )
 
     expect(result.valid).toBe(true)
+  })
+
+  it('preserves checked HTML for ordinary compatibility reminders', () => {
+    const result = validateWechatHtml('<p style="display:grid">中文示例</p>')
+    expect(result.valid).toBe(false)
+    expect(result.safeHtml).toContain('中文示例')
+    expect(result.issues.every((issue) => issue.type === 'htmlCompatibility')).toBe(true)
+  })
+
+  it('allows document tag names as literal image descriptions', () => {
+    const result = validateWechatHtml('<img src="https://example.com/a.png" alt="示例 <body>">')
+    expect(result.valid).toBe(true)
+    expect(result.safeHtml).toContain('示例')
   })
 })

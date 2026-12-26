@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
+import { usesPhotoGroups } from '@/config/reading'
 import { useEditorStore } from '@/stores/editor'
 import { useThemeStore } from '@/stores/theme'
 import { useUiStore } from '@/stores/ui'
@@ -9,6 +10,7 @@ import { renderAgentArticle } from '@/agent/render'
 import type { AgentRenderRequest } from '@/agent/contract'
 import { renderMarkdown } from '@/utils/markdownRenderer'
 import { validateWechatHtml } from '@/utils/wechatHtml'
+import { usePreviewContent } from '@/composables/usePreviewContent'
 import { useMarkdownAnalyzer } from '@/composables/useMarkdownAnalyzer'
 import { useMarkdownWarnings } from '@/composables/useMarkdownWarnings'
 import { useClipboard } from '@/composables/useClipboard'
@@ -63,10 +65,13 @@ watch(
 const mobileTab = ref<'editor' | 'preview' | 'inspector'>('editor')
 const draftSaveRevision = ref(0)
 const draftSaveFailed = ref(false)
+let pendingDraftWrites = 0
 
 const content = computed({
   get: () => editorStore.content,
-  set: (v) => editorStore.setContent(v),
+  set: (v) => {
+    if (!editorStore.switching) editorStore.setContent(v)
+  },
 })
 
 function recordDraftSave(saved: boolean) {
@@ -75,7 +80,7 @@ function recordDraftSave(saved: boolean) {
 }
 
 function warnBeforeUnsavedExit(event: BeforeUnloadEvent) {
-  if (!draftStore.persistenceError && !editorStore.persistenceError) return
+  if (!pendingDraftWrites && !draftStore.persistenceError && !editorStore.persistenceError) return
   event.preventDefault()
   event.returnValue = ''
 }
@@ -93,35 +98,30 @@ function handleGlobalKeydown(event: KeyboardEvent) {
   }
   if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'c') {
     event.preventDefault()
-    if (renderError.value) {
-      ui.showToast(renderError.value, 'error')
-      return
-    }
-    const hasBlocking = warnings.value.some((w) => w.level === 'danger')
-    if (hasBlocking) {
-      ui.openModal('preflight')
-    } else {
-      copyRenderedHtml(renderedHtml.value)
-    }
+    void handleCopy()
   }
 }
 
 onMounted(() => {
-  const initialContent = draftStore.initializeWorkspace(
-    editorStore.content,
-    welcomeMarkdown,
-    editorStore.recovery,
-  )
-  if (initialContent !== editorStore.content) {
-    editorStore.setContent(initialContent)
-  }
-  recordDraftSave(!draftStore.persistenceError)
+  void editorStore.withDraftSwitch(async () => {
+    const initialContent = await draftStore.initializeWorkspace(
+      editorStore.content,
+      welcomeMarkdown,
+      editorStore.recovery,
+    )
+    if (initialContent !== editorStore.content || !draftStore.persistenceError) {
+      editorStore.setContent(initialContent)
+    }
+    recordDraftSave(!draftStore.persistenceError)
+  })
   document.addEventListener('keydown', handleGlobalKeydown)
+  window.addEventListener('storage', draftStore.onStorage)
   window.addEventListener('beforeunload', warnBeforeUnsavedExit)
 })
 
 onUnmounted(() => {
   document.removeEventListener('keydown', handleGlobalKeydown)
+  window.removeEventListener('storage', draftStore.onStorage)
   window.removeEventListener('beforeunload', warnBeforeUnsavedExit)
 })
 
@@ -134,25 +134,47 @@ watch(
   { immediate: true },
 )
 
+watch(
+  () => draftStore.conflictNotice,
+  (message) => {
+    if (message) ui.showToast(message, 'warning')
+  },
+)
+
 const { stats } = useMarkdownAnalyzer(content)
 const { warnings: markdownWarnings } = useMarkdownWarnings(content)
 const scrollRatio = ref<number>()
+const figureTarget = ref<{ index: number; alt: string; altOccurrence?: number }>()
+function locateImage(index: number, alt: string, altOccurrence?: number) {
+  flushPreview()
+  figureTarget.value = { index, alt, altOccurrence }
+}
+watch(() => draftStore.activeDraftId, () => { figureTarget.value = undefined })
 
+const { previewContent, flushPreview } = usePreviewContent(content, () => draftStore.activeDraftId)
 const renderResult = computed(() => {
   try {
-    const html = renderMarkdown(content.value, themeStore.themeBase, themeStore.currentCodeTheme)
-    return { html, issues: validateWechatHtml(html).issues, error: '' }
+    const html = renderMarkdown(previewContent.value, themeStore.themeBase, themeStore.currentCodeTheme)
+    const { safeHtml, issues } = validateWechatHtml(html)
+    return {
+      html: safeHtml,
+      issues,
+      error: safeHtml === null ? 'HTML 安全检查未通过。请检查预检提示，修改原稿或排版设置。' : '',
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : '渲染未能完成，请缩短原稿后重试。'
-    return { html: '', issues: [], error: `预览已暂停：${message} 原稿已保留。` }
+    return { html: null, issues: [], error: `预览已暂停：${message} 原稿已保留。` }
   }
 })
 const renderedHtml = computed(() => renderResult.value.html)
 const renderError = computed(() => renderResult.value.error)
+const actionError = computed(() => previewContent.value === content.value ? renderError.value : '')
 const warnings = computed(() => [
   ...markdownWarnings.value,
   ...renderResult.value.issues,
-  ...(renderError.value ? [{ level: 'danger' as const, text: renderError.value }] : []),
+  ...(renderError.value && !renderResult.value.issues.length
+    ? [{ level: 'danger' as const, text: renderError.value }]
+    : []),
 ])
 const preflightCounts = computed(() => ({
   danger: warnings.value.filter((warning) => warning.level === 'danger').length,
@@ -171,17 +193,33 @@ const feedbackDiagnostics = computed(() => ({
 }))
 
 function loadSample() {
-  editorStore.setContent(welcomeMarkdown)
+  content.value = welcomeMarkdown
   ui.showToast('已加载欢迎文本')
 }
 
+async function handleCopy(confirmed = false) {
+  flushPreview()
+  const html = renderedHtml.value
+  if (html === null) {
+    ui.showToast(renderError.value, 'error')
+    return false
+  }
+  if (!confirmed && warnings.value.some((warning) => warning.level === 'danger')) {
+    ui.openModal('preflight')
+    return false
+  }
+  return copyRenderedHtml(html)
+}
+
 function handleExport() {
-  if (renderError.value) {
+  flushPreview()
+  const html = renderedHtml.value
+  if (html === null) {
     ui.showToast(renderError.value, 'error')
     return
   }
   try {
-    exportHtml(renderedHtml.value)
+    exportHtml(html)
     ui.showToast('已发起 HTML 下载')
   } catch {
     ui.showToast('HTML 导出失败，请重试或检查浏览器下载权限。', 'error')
@@ -189,12 +227,18 @@ function handleExport() {
 }
 
 function openAgentDraft(request: AgentRenderRequest) {
+  return editorStore.withDraftSwitch(() => loadAgentDraft(request))
+}
+
+async function loadAgentDraft(request: AgentRenderRequest) {
   try {
     const prepared = renderAgentArticle(request)
-    if (!draftStore.updateActiveDraft(content.value) || editorStore.persistenceError) {
+    if (!(await editorStore.saveBeforeSwitch())) {
       throw new Error('当前原稿尚未保存成功，请先备份原稿，再打开 Agent 稿件。')
     }
-    draftStore.createDraft(prepared.request.markdown!, prepared.request.title)
+    if (!(await draftStore.createDraft(prepared.request.markdown!, prepared.request.title))) {
+      throw new Error(draftStore.persistenceError || '无法创建草稿，请先备份原稿。')
+    }
     editorStore.setContent(prepared.request.markdown!)
     settingsStore.applyStylePreset(prepared.request.theme)
     const options = prepared.rendered.options
@@ -203,6 +247,7 @@ function openAgentDraft(request: AgentRenderRequest) {
     settingsStore.lineHeight = options.lineHeight
     settingsStore.pageMargin = options.pageMargin
     settingsStore.accentColor = options.accent
+    if (usesPhotoGroups(prepared.request.theme)) settingsStore.boldColor = options.accent
     settingsStore.textColor = options.textColor
     settingsStore.canvasColor = options.canvas
     settingsStore.componentTocMode = options.toc
@@ -225,18 +270,28 @@ function openAgentDraft(request: AgentRenderRequest) {
 
 watch(
   () => content.value,
-  (v) => {
-    recordDraftSave(draftStore.updateActiveDraft(v))
+  async (v) => {
+    if (editorStore.switching) return
+    pendingDraftWrites++
+    try {
+      const saved = await draftStore.updateActiveDraft(v)
+      if (saved && editorStore.content === v && draftStore.activeDraft?.content === v) {
+        editorStore.saveDraft()
+      }
+      recordDraftSave(saved)
+    } finally {
+      pendingDraftWrites--
+    }
   },
+  { flush: 'sync' },
 )
 </script>
 
 <template>
   <AppHeader
-    :rendered-html="renderedHtml"
-    :warnings="warnings"
+    @copy-html="handleCopy()"
     :stats="stats"
-    :render-error="renderError"
+    :render-error="actionError"
     :agent-control-open="agentControlOpen"
     @export-html="handleExport"
     @feedback="ui.openModal('feedback')"
@@ -245,19 +300,25 @@ watch(
 
   <!-- Desktop layout: Editor | Settings | Preview -->
   <template v-if="!isMobile">
-    <main class="desktop-workspace mx-auto w-full px-4 min-h-0" style="height: calc(100dvh - 64px)">
+    <main
+      :inert="editorStore.switching"
+      class="desktop-workspace mx-auto w-full px-4 min-h-0"
+      style="height: calc(100dvh - 64px)"
+    >
       <EditorPane
         v-model="content"
         :save-revision="draftSaveRevision"
         :save-failed="draftSaveFailed"
         class="min-h-0 min-w-0"
         @load-sample="loadSample"
+        @locate-image="locateImage"
         @scroll="(r: number) => (scrollRatio = r)"
       />
       <SettingsPanel :stats="stats" :warnings="warnings" class="min-h-0 min-w-0" />
       <PreviewPane
         :html="renderedHtml"
         :error="renderError"
+        :figure-target="figureTarget"
         :scroll-ratio="scrollRatio"
         class="min-h-0 min-w-0"
       />
@@ -267,6 +328,7 @@ watch(
   <!-- Mobile layout -->
   <template v-else>
     <main
+      :inert="editorStore.switching"
       class="flex flex-col min-h-0 w-full max-w-[100vw] overflow-hidden"
       style="height: calc(100dvh - 64px - 56px - env(safe-area-inset-bottom, 0px))"
     >
@@ -277,12 +339,14 @@ watch(
           :save-failed="draftSaveFailed"
           class="h-full min-h-0 w-full min-w-0"
           @load-sample="loadSample"
+          @locate-image="locateImage"
         />
       </div>
       <PreviewPane
         v-show="mobileTab === 'preview'"
         :html="renderedHtml"
         :error="renderError"
+        :figure-target="mobileTab === 'preview' ? figureTarget : undefined"
         :scroll-ratio="1"
         class="flex-1 min-h-0 w-full min-w-0"
       />
@@ -344,8 +408,8 @@ watch(
   <PreflightModal
     :warnings="warnings"
     :counts="preflightCounts"
-    :html="renderedHtml"
-    :render-error="renderError"
+    :confirm-copy="() => handleCopy(true)"
+    :render-error="actionError"
   />
   <FeedbackModal
     :open="Boolean(ui.activeModals.feedback)"

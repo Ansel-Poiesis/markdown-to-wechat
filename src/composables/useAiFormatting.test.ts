@@ -15,7 +15,7 @@ describe('useAiFormatting', () => {
       content: computed(() => content.value),
       applyContent,
       formatClient: vi.fn(async (_source, options) => {
-        options.onChunk('排版后')
+        options.onProgress(3)
         return '排版后'
       }),
     })

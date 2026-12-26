@@ -2,6 +2,10 @@
 
 本接口把 Markdown、排版选择、输出与检查结果封装为独立本地任务。网页和 CLI 共用 `src/agent/contract.ts`、`src/agent/render.ts`，继而调用现有渲染核心。原 `npm run render` 继续负责单文件渲染；Agent 接口负责任务目录、状态与回执，不启动服务、不读账号、不发布。
 
+## 编辑用的校样
+
+单稿的 `npm run --silent render -- --capabilities` 给出每套主题的实际预设，`npm run --silent agent -- discover` 仍用于查看整包接口。单稿增加 `--format review`，只返回强调内容、图组、相邻文字、独立图行与本地校验状态。原 `--format json` 的结构不变。详见[图文校样说明](人文排版.md)。同一稿交给编辑区试图位，使用已内嵌工作图的任务 JSON，主题选 renwen、shuye 或 duizhao。后两套会按换行分配段距。省略字号时，书页默认 17px，对照默认 16px。浏览器任务不解析磁盘路径。
+
 ## 最短调用链
 
 在工程根目录执行（`--silent` 保持 stdout 只有一份 JSON；npm 自身的环境提示可能在 stderr）：

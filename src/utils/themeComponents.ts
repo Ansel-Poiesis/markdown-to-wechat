@@ -1,3 +1,4 @@
+import { hei, isReadingPage, readingFont, readingQuote, song, usesPhotoGroups } from '@/config/reading'
 import { getDesignTheme, type DesignTheme } from '@/config/designThemes'
 import type { ArticleDocument, ThemeBase } from '@/types'
 
@@ -164,7 +165,7 @@ export function renderCover(content: string, context: ThemeRenderContext): strin
   const title = tag('p', decoratedTitle.content, {
     margin: '0',
     color: headingColor(theme, 1),
-    fontFamily: design.titleSerif ? EDITORIAL_SERIF : theme.fontFamily,
+    fontFamily: isReadingPage(design.key) ? readingFont(theme) : design.titleSerif ? EDITORIAL_SERIF : theme.fontFamily,
     fontSize: `${(theme.fontSize || 16) + design.titleOffset}px`,
     lineHeight: '1.4',
     fontWeight: '700',
@@ -180,6 +181,9 @@ export function renderCover(content: string, context: ThemeRenderContext): strin
       margin: '0 0 14px',
     })
   const coverStyle: Style = { margin: '0 0 24px' }
+  if (usesPhotoGroups(design.key) && !theme.componentOverrides?.cover) {
+    return tag('section', title, { margin: `0 ${theme.pageMargin ?? 0}px 30px` })
+  }
   if (design.cover === 'editorial') {
     return tag('section', rule('32px') + title, {
       ...coverStyle,
@@ -333,6 +337,28 @@ export function renderSectionHeading(
     lineHeight: '1.5',
     fontWeight: level === 2 ? '700' : '600',
   }
+  if (isReadingPage(design.key) && (level > 2 || !theme.componentOverrides?.section)) {
+    const book = design.key === 'shuye'
+    const offset = level === 2 ? 6 : level === 3 ? 4 : 2
+    return tag('p', decoratedTitle.content, {
+      ...base,
+      margin: `${design.sectionGap}px ${theme.pageMargin ?? 0}px ${book ? 24 : 16}px`,
+      fontFamily: book ? song : hei,
+      fontSize: `${(theme.fontSize || 16) + offset}px`,
+      letterSpacing: book ? '2px' : '0.8px',
+      fontWeight: '600',
+      ...decoratedTitle.style,
+    })
+  }
+  if (usesPhotoGroups(design.key) && (level > 2 || !theme.componentOverrides?.section)) {
+    return tag('p', decoratedTitle.content, {
+      ...base,
+      margin: `${level === 2 ? design.sectionGap : 32}px ${theme.pageMargin ?? 0}px 18px`,
+      fontSize: `${(theme.fontSize || 16) + (level === 2 ? 3 : level === 3 ? 1 : 0)}px`,
+      fontWeight: '600',
+      ...decoratedTitle.style,
+    })
+  }
   if (level > 2) return tag('p', decoratedTitle.content, { ...base, ...decoratedTitle.style })
   if (design.section === 'numbered') {
     const numberStyle: Style = {
@@ -436,6 +462,18 @@ export function renderQuote(content: string, context: ThemeRenderContext): strin
     color: theme.color,
     fontSize: `${theme.fontSize || 16}px`,
     lineHeight: '1.85',
+  }
+  if (isReadingPage(design.key) && !theme.componentOverrides?.quote) {
+    return tag('section', content, readingQuote(theme))
+  }
+  if (usesPhotoGroups(design.key) && !theme.componentOverrides?.quote) {
+    return tag('section', content, {
+      ...base,
+      margin: `24px ${theme.pageMargin ?? 0}px 26px ${(theme.pageMargin ?? 0) + 18}px`,
+      color: theme.quoteAccent || theme.muted,
+      lineHeight: String(theme.lineHeight || 2.1),
+      letterSpacing: theme.letterSpacing,
+    })
   }
   if (design.quote === 'pull') {
     const portrait = design.cover === 'soft'
@@ -550,6 +588,29 @@ export function renderTable(tableHtml: string, context: ThemeRenderContext): str
   })
 }
 
+// The first photo in a triptych sets the scene. Keep both detail shots in the
+// same line box with no intervening text node, including after WeChat leafification.
+export function renderPhotoGroup(
+  photos: Array<{ image: string; caption: string }>,
+  { theme }: ThemeRenderContext,
+): string {
+  const pair = photos.slice(-2)
+  const images = photos.length === 1 ? photos[0]!.image :
+    (photos.length === 3 ? tag('section', photos[0]!.image, { marginBottom: '4px' }) : '') +
+    pair.map((photo, i) => tag('section', photo.image, {
+      display: 'inline-block', verticalAlign: 'top', width: '50%', boxSizing: 'border-box',
+      padding: i === 0 ? '0 2px 0 0' : '0 0 0 2px',
+    })).join('')
+  const captions = photos.map(p => p.caption).filter(Boolean)
+  const credit = captions.length ? tag('p', captions.join('　'), {
+    margin: `9px ${theme.pageMargin ?? 0}px 0`, fontSize: '14px', color: theme.muted,
+    lineHeight: '1.7', letterSpacing: '0.5px', textAlign: 'right', overflowWrap: 'anywhere',
+  }) : ''
+  const margin = theme.designKey === 'shuye' ? '26px 0 36px' :
+    theme.designKey === 'duizhao' ? '20px 0 30px' : '30px 0'
+  return tag('section', images + credit, { margin, fontSize: '0', lineHeight: '0' })
+}
+
 export function renderImage(image: string, caption: string, context: ThemeRenderContext): string {
   const { design, theme } = context
   return tag(
@@ -578,6 +639,9 @@ export function renderImage(image: string, caption: string, context: ThemeRender
 export function renderDivider(context: ThemeRenderContext): string {
   const { theme, design } = context
   const accent = theme.underlineColor || theme.accent
+  if (usesPhotoGroups(design.key)) {
+    return tag('section', '', { height: '1px', margin: '36px auto', width: '32px', background: theme.border })
+  }
   if (design.section === 'stamp') {
     return tag('p', '◆', {
       margin: '28px 0',
@@ -620,6 +684,12 @@ export function renderCallout(
         lineHeight: '1.5',
       })
     : ''
+  if (usesPhotoGroups(design.key)) {
+    return tag('section', label + content, {
+      margin: kind === 'lead' ? '0 0 34px' : '34px 0',
+      textAlign: kind === 'note' ? 'left' : 'right',
+    })
+  }
   if (kind === 'signature') {
     return tag('section', label + content, {
       margin: '32px 0 0',

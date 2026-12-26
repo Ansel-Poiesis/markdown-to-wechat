@@ -26,6 +26,13 @@ export interface DesignTheme {
   tocMinSections: number
 }
 
+const readingPage = {
+  eyebrow: '', cover: 'minimal', section: 'rule', quote: 'pull',
+  unorderedList: 'plain', orderedList: 'plain', table: 'striped', endMark: '',
+  radius: 0, showToc: false, titleOffset: 9, titleSerif: true, sectionGap: 52,
+  tocMinSections: 3,
+} as const
+
 export const designThemes: Record<DesignThemeKey, DesignTheme> = {
   qiuhe: {
     key: 'qiuhe',
@@ -189,6 +196,26 @@ export const designThemes: Record<DesignThemeKey, DesignTheme> = {
     sectionGap: 32,
     tocMinSections: 3,
   },
+  renwen: {
+    key: 'renwen',
+    label: '人文',
+    eyebrow: '',
+    cover: 'minimal',
+    section: 'rule',
+    quote: 'pull',
+    unorderedList: 'plain',
+    orderedList: 'plain',
+    table: 'striped',
+    endMark: '',
+    radius: 0,
+    showToc: false,
+    titleOffset: 7,
+    titleSerif: false,
+    sectionGap: 40,
+    tocMinSections: 3,
+  },
+  shuye: { ...readingPage, key: 'shuye', label: '书页' },
+  duizhao: { ...readingPage, key: 'duizhao', label: '对照', titleSerif: false, sectionGap: 44 },
 }
 
 export function getDesignTheme(key?: DesignThemeKey): DesignTheme {

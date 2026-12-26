@@ -72,4 +72,39 @@ describe('feedback service', () => {
   it('continues to read legacy machine blocks', () => {
     expect(extractMachineFeedbackPayload(formatMachineFeedbackBlock(payload))).toEqual(payload)
   })
+
+  it('round-trips readable mail with field labels in the message and empty warnings', () => {
+    const sample = {
+      ...payload,
+      message: '字段显示异常。\n联系方式：这是原文的一部分\n应用版本：这也是原文\n最后一行。',
+      diagnostics: { ...payload.diagnostics, warnings: '' },
+    }
+    expect(extractFeedbackPayload(formatFeedbackBody(sample).replaceAll('\n', '\r\n'))).toEqual(
+      sample,
+    )
+  })
+
+  it('prefers an appended legacy block and treats a block cited inside the message as text', () => {
+    const sample = {
+      ...payload,
+      message: '文中引用了旧邮件。\n' + formatMachineFeedbackBlock(payload),
+    }
+    const readable = formatFeedbackBody(sample)
+    expect(extractFeedbackPayload(readable)).toEqual(sample)
+    expect(extractFeedbackPayload(readable + '\n' + formatMachineFeedbackBlock(payload))).toEqual(
+      payload,
+    )
+    const incomplete = formatMachineFeedbackBlock({ ...payload, message: '' })
+    expect(extractFeedbackPayload(readable + '\n' + incomplete)).toEqual(sample)
+    const privateUrl = formatMachineFeedbackBlock({
+      ...payload,
+      diagnostics: { ...payload.diagnostics, pageUrl: 'https://example.com/?fixture=local' },
+    })
+    expect(extractFeedbackPayload(readable + '\n' + privateUrl)).toEqual(payload)
+    expect(
+      extractFeedbackPayload(
+        readable + '\n--- TASTELAB_FEEDBACK_V1 ---\ninvalid\n--- END_TASTELAB_FEEDBACK_V1 ---',
+      ),
+    ).toEqual(sample)
+  })
 })

@@ -1,6 +1,6 @@
 import type { Theme, CodeTheme } from '@/types'
 
-// 九套文章设计共享的排版基础；具体节奏由 STYLE_PRESETS 与 designThemes 定义。
+// 文章设计共享的排版基础；具体节奏由 STYLE_PRESETS 与 designThemes 定义。
 const MAGAZINE_THEME: Theme = {
   name: '暖色杂志',
   description: '温和有层次，适合叙事和访谈。',

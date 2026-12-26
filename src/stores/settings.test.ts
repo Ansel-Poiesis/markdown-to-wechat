@@ -3,7 +3,7 @@ import { createPinia, disposePinia, setActivePinia, type Pinia } from 'pinia'
 import { nextTick } from 'vue'
 import { getSSRHandler, setSSRHandler } from '@vueuse/core'
 import { MAGAZINE_DEFAULTS } from '@/config/themes'
-import { useSettingsStore } from '@/stores/settings'
+import { DEFAULT_COLOR_PRESETS, useSettingsStore } from '@/stores/settings'
 
 describe('settings store', () => {
   let pinia: Pinia
@@ -34,6 +34,47 @@ describe('settings store', () => {
     setActivePinia(pinia)
     return useSettingsStore()
   }
+
+  it('reloads reading presets and preserves manual font size on older themes', async () => {
+    const store = useSettingsStore()
+    store.applyStylePreset('shuye')
+    await nextTick()
+    const restored = reloadSettings()
+    expect(restored.activeStylePreset).toBe('shuye')
+    expect(restored.fontSize).toBe(17)
+    expect(restored.pageMargin).toBe(16)
+    restored.applyStylePreset('duizhao')
+    expect(restored.fontSize).toBe(16)
+    expect(restored.fontFamilyKey).toBe('sans')
+    restored.fontSize = 18
+    restored.applyStylePreset('renwen')
+    expect(restored.fontSize).toBe(18)
+  })
+
+  it.each(['null', '{}', '"legacy"', '17'])('recovers color settings stored as %s', async (raw) => {
+    localStorage.setItem('wechat-md-color-presets', raw)
+    localStorage.setItem('wechat-md-color-history', raw)
+    const store = useSettingsStore()
+    expect(store.colorPresets).toEqual(DEFAULT_COLOR_PRESETS)
+    expect(store.colorHistory).toEqual([])
+    store.updateColorPreset('accent', 0, '#abcdef')
+    store.rememberColor('#ABCDEF')
+    await nextTick()
+    const reloaded = reloadSettings()
+    expect(reloaded.colorPresets.accent[0]).toBe('#abcdef')
+    expect(reloaded.colorHistory).toEqual(['#abcdef'])
+  })
+
+  it('retains valid color entries when neighboring entries have invalid shapes', () => {
+    localStorage.setItem('wechat-md-color-presets', '{"text":["#AABBCC",42,null],"accent":{}}')
+    localStorage.setItem('wechat-md-color-history', '[{},null,"#ABCDEF","old"]')
+    const store = useSettingsStore()
+    expect(store.colorPresets.text).toEqual(['#aabbcc', ...DEFAULT_COLOR_PRESETS.text.slice(1)])
+    expect(store.colorPresets.accent).toEqual(DEFAULT_COLOR_PRESETS.accent)
+    expect(store.colorHistory).toEqual(['#abcdef'])
+    store.rememberColor('#abcdef')
+    expect(store.colorHistory).toEqual(['#abcdef'])
+  })
 
   it('rejects persisted color values that could escape generated style attributes', () => {
     localStorage.setItem('wechat-md-text-color', '"><img src=x onerror=alert(1)>')

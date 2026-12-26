@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { capabilities, reviewArticle } from './article-review'
+import { embedLocalImages } from './embed-local-images'
 import type { DesignThemeKey, EndMarkMode, FontFamilyKey, TocMode } from '@/types'
 import {
   renderWechatMarkdown,
@@ -10,7 +13,7 @@ import {
   type RenderWechatOptions,
 } from '@/services/wechatRenderer'
 
-type OutputFormat = 'fragment' | 'document' | 'json'
+type OutputFormat = 'fragment' | 'document' | 'json' | 'review'
 
 const HELP = `公众号 Markdown 渲染器
 
@@ -19,10 +22,12 @@ const HELP = `公众号 Markdown 渲染器
   Get-Content -Raw article.md | npm run --silent render -- -- --format json
 
 参数：
+      --capabilities          列出当前版本、主题与组件支持，不读取文章
       --profile <name>       wechat|generic，默认 wechat；generic 保留真实外链并输出通用 HTML
   -i, --input <path>          Markdown 文件；省略时读取 stdin
   -o, --output <path>         输出文件；省略时写入 stdout
-      --theme <name>          qiuhe|zhujian|songyan|yuebai|qingdai|zhuzhi|haitang|shupian|liujin
+      --embed-images          嵌入原稿目录内相对引用的图片，需 --input。单张 10 MiB，合计 32 MiB
+      --theme <name>          qiuhe|zhujian|songyan|yuebai|qingdai|zhuzhi|haitang|shupian|liujin|renwen|shuye|duizhao
       --code-theme <name>     paper|light|dark
       --font-family <name>    sans|serif|mono
       --font-size <number>    10-32
@@ -34,7 +39,7 @@ const HELP = `公众号 Markdown 渲染器
       --toc <mode>            theme|show|hide
       --end-mark <mode>       theme|show|hide
       --end-mark-text <text>  自定义结尾标记
-      --format <format>       fragment|document|json，默认 fragment
+      --format <format>       fragment|document|json|review，review 只输出图位、强调与校验信息
       --title <text>          document 格式的网页标题
   -h, --help                  显示帮助
 `
@@ -47,6 +52,7 @@ async function main() {
     options: {
       input: { type: 'string', short: 'i' },
       output: { type: 'string', short: 'o' },
+      'embed-images': { type: 'boolean' },
       profile: { type: 'string' },
       theme: { type: 'string' },
       'code-theme': { type: 'string' },
@@ -62,6 +68,7 @@ async function main() {
       'end-mark-text': { type: 'string' },
       format: { type: 'string' },
       title: { type: 'string' },
+      capabilities: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
     strict: true,
@@ -72,6 +79,14 @@ async function main() {
     return
   }
 
+  if (values.capabilities) {
+    const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+    process.stdout.write(JSON.stringify(capabilities(version), null, 2) + '\n')
+    return
+  }
+  if (values['embed-images'] && !values.input) {
+    throw new Error('--embed-images 需要 --input 指定原稿，无法从 stdin 确定配图目录')
+  }
   const markdown = values.input
     ? await readFile(resolve(values.input), 'utf8')
     : await readStandardInput()
@@ -90,19 +105,54 @@ async function main() {
     endMark: values['end-mark'] as EndMarkMode | undefined,
     endMarkText: values['end-mark-text'],
   }
-  const result = renderWechatMarkdown(markdown, options)
   const format = parseFormat(values.format)
+  const rendered = renderWechatMarkdown(markdown, options)
+  const result = values['embed-images'] && values.input
+    ? await embedLocalImages(rendered, values.input, values.output)
+    : rendered
+  if (values['embed-images'] && values.output && !result.valid) {
+    process.stderr.write(result.issues.map((issue) => issue.text).join('\n') + '\n')
+    process.exitCode = 2
+    return
+  }
   const output =
-    format === 'json'
-      ? `${JSON.stringify(result, null, 2)}\n`
-      : format === 'document'
-        ? toHtmlDocument(result.html, values.title, result.options.profile)
-        : result.html
+    format === 'review'
+      ? JSON.stringify(reviewArticle(markdown, result), null, 2) + '\n'
+      : format === 'json'
+        ? `${JSON.stringify(result, null, 2)}\n`
+        : format === 'document'
+          ? toHtmlDocument(result.html, values.title, result.options.profile)
+          : result.html
 
   if (values.output) {
     const outputPath = resolve(values.output)
-    await mkdir(dirname(outputPath), { recursive: true })
-    await writeFile(outputPath, output, 'utf8')
+    const target = await stat(outputPath, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error
+      return null
+    })
+    if (values.input) {
+      const inputPath = resolve(values.input)
+      const source = await stat(inputPath, { bigint: true })
+      if (inputPath === outputPath || (target && target.dev === source.dev && target.ino === source.ino)) {
+        throw new Error('输入与输出不能指向同一文件')
+      }
+    }
+    const directory = dirname(outputPath)
+    await mkdir(directory, { recursive: true })
+    const temporary = resolve(directory, `.wechat-${randomUUID()}.tmp`)
+    const handle = await open(temporary, 'wx', target ? Number(target.mode & 0o777n) : 0o666)
+    try {
+      try {
+        await handle.writeFile(output, 'utf8')
+        await handle.sync()
+      } finally {
+        await handle.close()
+      }
+      await rename(temporary, outputPath)
+    } catch (error) {
+      await unlink(temporary)
+      throw error
+    }
   } else {
     process.stdout.write(output)
   }
@@ -128,8 +178,8 @@ function optionalNumber(name: string, value: string | undefined): number | undef
 
 function parseFormat(value: string | undefined): OutputFormat {
   const format = value ?? 'fragment'
-  if (format === 'fragment' || format === 'document' || format === 'json') return format
-  throw new Error('format 必须是 fragment、document 或 json')
+  if (format === 'fragment' || format === 'document' || format === 'json' || format === 'review') return format
+  throw new Error('format 必须是 fragment、document、json 或 review')
 }
 
 main().catch((error: unknown) => {

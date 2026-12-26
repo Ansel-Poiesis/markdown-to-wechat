@@ -140,6 +140,39 @@ describe('Electron trust boundary red team (mock OS/network)', () => {
       expect.objectContaining({ redirect: 'error', credentials: 'omit' }),
     )
   })
+  it('coalesces a burst into count-only progress for the requesting renderer', async () => {
+    vi.useFakeTimers()
+    const app = harness('data: {"choices":[{"delta":{"content":"正文"}}]}\n'.repeat(1000) + 'data: [DONE]\n')
+    expect(await app.handles.get('mimo:format')(app.trusted, request)).toBe('正文'.repeat(1000))
+    expect(app.webContents.send.mock.calls).toEqual([
+      ['mimo:progress', { requestId: request.requestId, characters: 2 }],
+      ['mimo:progress', { requestId: request.requestId, characters: 2000 }],
+    ])
+  })
+  it.each([true, false])('removes the filtered preload progress listener after settlement (%s)', async (success) => {
+    let api
+    const ipcRenderer = {
+      on: vi.fn(),
+      removeListener: vi.fn(),
+      invoke: vi.fn(async () => {
+        const listener = ipcRenderer.on.mock.calls[0][1]
+        listener({}, { requestId: 'other', characters: 10 })
+        listener({}, { requestId: request.requestId, characters: 2 })
+        if (!success) throw new Error('cancelled')
+        return '正文'
+      }),
+    }
+    runInNewContext(readFileSync(join(directory, 'preload.cjs'), 'utf8'), {
+      process: { platform: 'win32' },
+      require: () => ({ ipcRenderer, contextBridge: { exposeInMainWorld: (_, value) => { api = value } } }),
+    })
+    const notify = vi.fn()
+    const result = api.formatMimo(request, notify)
+    if (success) await expect(result).resolves.toBe('正文')
+    else await expect(result).rejects.toThrow('cancelled')
+    expect(notify.mock.calls).toEqual([[2]])
+    expect(ipcRenderer.removeListener.mock.calls).toEqual(ipcRenderer.on.mock.calls)
+  })
   it('rejects a malformed partial stream followed by DONE', async () => {
     const app = harness(
       'data: {"choices":[{"delta":{"content":"正文"}}]}\ndata: broken\ndata: [DONE]\n',
@@ -189,9 +222,51 @@ describe('Electron trust boundary red team (mock OS/network)', () => {
     'mailto:callansel@agent.qq.com?subject=ok%0D%0ABcc%3Aattacker%40example.com',
     'mailto:callansel@agent.qq.com?subject=one&subject=two',
     'mailto:attacker@example.com?body=private',
+    'mailto:callansel@agent.qq.com?subject=ok%00injected&body=hi',
+    'mailto:callansel@agent.qq.com?subject=ok&body=hi%00injected',
   ])('rejects alternate mail recipient/header ambiguity: %s', async (mailto) => {
     const app = harness()
     await expect(app.handles.get('feedback:open-email')(app.trusted, mailto)).rejects.toThrow()
     expect(app.openExternal).not.toHaveBeenCalled()
+  })
+  it('ignores malformed external URLs in setWindowOpenHandler and non-string endpoints', async () => {
+    const app = harness()
+    const handler = app.webContents.setWindowOpenHandler.mock.calls[0][0]
+    expect(handler({ url: 'http://[malformed' })).toEqual({ action: 'deny' })
+    expect(app.openExternal).not.toHaveBeenCalled()
+    await expect(
+      app.handles.get('mimo:format')(app.trusted, {
+        ...request,
+        endpoint: { toString: () => 'https://api.xiaomimimo.com/v1/chat/completions' },
+      }),
+    ).rejects.toThrow()
+    expect(app.fetch).not.toHaveBeenCalled()
+  })
+  it('guards preload formatMimo and cancelMimo against missing callbacks or non-object payloads', async () => {
+    let api
+    const listeners = []
+    const ipcRenderer = {
+      on: (_ch, fn) => listeners.push(fn),
+      removeListener: (_ch, fn) => {
+        const idx = listeners.indexOf(fn)
+        if (idx >= 0) listeners.splice(idx, 1)
+      },
+      invoke: vi.fn(async () => {
+        for (const fn of listeners) fn({}, { requestId: request.requestId, characters: 3 })
+        return '正文'
+      }),
+      send: vi.fn(),
+    }
+    runInNewContext(readFileSync(join(directory, 'preload.cjs'), 'utf8'), {
+      process: { platform: 'win32' },
+      require: () => ({
+        ipcRenderer,
+        contextBridge: { exposeInMainWorld: (_, value) => (api = value) },
+      }),
+    })
+    await expect(api.formatMimo(request, undefined)).resolves.toBe('正文')
+    await expect(api.formatMimo(null, () => {})).resolves.toBe('正文')
+    api.cancelMimo(123)
+    expect(ipcRenderer.send).not.toHaveBeenCalled()
   })
 })

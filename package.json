@@ -1,6 +1,6 @@
 {
   "name": "markdown-to-wechat",
-  "version": "2.1.1",
+  "version": "2.2.0-rc.2",
   "description": "本地优先的微信公众号 Markdown 排版与内联 HTML 渲染工具",
   "author": "Ansel",
   "private": true,
@@ -32,6 +32,7 @@
     "format": "prettier --write --experimental-cli src/"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.10.4",
     "@codemirror/lang-markdown": "^6.5.0",
     "@codemirror/state": "^6.6.0",
     "@codemirror/theme-one-dark": "^6.1.3",

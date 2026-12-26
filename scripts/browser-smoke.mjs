@@ -8,7 +8,7 @@
  * 行为：
  *   - 启动本地静态服务（无第三方依赖），提供 dist/。
  *   - 通过 Chrome DevTools Protocol 设置真实 CSS viewport 与移动触摸模拟。
- *   - 九主题 × 桌面/手机视口，检查导航、主题切换、触摸尺寸与横向溢出。
+ *   - 全部主题 × 桌面/手机视口，检查导航、主题切换、触摸尺寸与横向溢出。
  *   - 额外覆盖 320/375/768/1024/1920 宽度和手机深色导航。
  *   - 输出截图、DOM、JSON 回执与源码/构建 SHA-256 到 browser-smoke/。
  *   - 这是 Chromium 模拟，不是物理手机或微信公众号后台验收。
@@ -35,7 +35,7 @@ const VIEWPORTS = [
   { name: 'desktop-1280x900', width: 1280, height: 900, mobile: false },
   { name: 'mobile-390x844', width: 390, height: 844, mobile: true },
 ]
-const THEMES = ['qiuhe', 'zhujian', 'songyan', 'yuebai', 'qingdai', 'zhuzhi', 'haitang', 'shupian', 'liujin']
+const THEMES = ['qiuhe', 'zhujian', 'songyan', 'yuebai', 'qingdai', 'zhuzhi', 'haitang', 'shupian', 'liujin', 'renwen', 'shuye', 'duizhao']
 const EXTRA_VIEWPORTS = [
   { name: 'mobile-320x568', width: 320, height: 568, mobile: true },
   { name: 'mobile-375x812', width: 375, height: 812, mobile: true },
@@ -362,7 +362,8 @@ async function main() {
     }
   }
 
-  const allPassed = report.cases.length === 23 && report.cases.every((item) => !item.failures.length)
+  const expectedCases = VIEWPORTS.length * THEMES.length + EXTRA_VIEWPORTS.length
+  const allPassed = report.cases.length === expectedCases && report.cases.every((item) => !item.failures.length)
     && report.interactions.length === 9 && report.interactions.every((item) => item.passed)
     && !report.runtimeErrors.length
   console.log(`\n${report.cases.length} 个主题/视口组合，${report.interactions.length} 个交互检查。证据：${OUT_DIR}`)

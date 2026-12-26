@@ -122,6 +122,8 @@ function buildPreview() {
     const request =
       tab.value === 'request' ? parseAgentRequest(requestText.value, 'browser') : prepareRequest()
     const next = renderAgentArticle(request)
+    const blocked = next.rendered.issues.find((issue) => issue.type === 'htmlSafety')
+    if (blocked) throw new Error(`HTML 安全检查未通过。${blocked.text}`)
     result.value = next
     resultRequest.value = request
     requestText.value = JSON.stringify(request, null, 2)

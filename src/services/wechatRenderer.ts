@@ -1,3 +1,4 @@
+import { usesPhotoGroups } from '@/config/reading'
 import { codeThemes, MAGAZINE_DEFAULTS, themes } from '@/config/themes'
 import { FONT_FAMILIES } from '@/config/typography'
 import { STYLE_PRESETS } from '@/stores/settings'
@@ -81,13 +82,10 @@ export function renderWechatMarkdown(
       ? { linkMode: 'inline', leafify: false }
       : { linkMode: 'footnote', leafify: true },
   )
-  const validation =
-    resolved.profile === 'generic'
-      ? { valid: true, issues: [], leafCount: 0 }
-      : validateWechatHtml(html)
+  const validation = validateWechatHtml(html, resolved.profile)
 
   return {
-    html,
+    html: validation.safeHtml ?? '',
     valid: validation.valid,
     issues: validation.issues,
     options: resolved,
@@ -111,7 +109,7 @@ export function resolveRenderWechatOptions(
   const fontFamily = options.fontFamily ?? preset.settings.fontFamilyKey
   if (!FONT_FAMILIES[fontFamily]) throw new Error(`未知字体：${fontFamily}`)
 
-  const fontSize = numberInRange('fontSize', options.fontSize ?? MAGAZINE_DEFAULTS.fontSize, 10, 32)
+  const fontSize = numberInRange('fontSize', options.fontSize ?? preset.settings.fontSize ?? MAGAZINE_DEFAULTS.fontSize, 10, 32)
   const lineHeight = numberInRange(
     'lineHeight',
     options.lineHeight ?? preset.settings.lineHeight,
@@ -224,7 +222,7 @@ function createRenderTheme(options: ResolvedRenderWechatOptions): ThemeBase {
     quoteAccent: settings.quoteAccent,
     letterSpacing: settings.letterSpacing,
     paragraphSpacing: settings.paragraphSpacing,
-    boldColor: settings.boldColor,
+    boldColor: usesPhotoGroups(options.theme) ? options.accent : settings.boldColor,
     boldMode: settings.boldMode,
     underlineColor: settings.underlineColor,
     underlineMode: settings.underlineMode,

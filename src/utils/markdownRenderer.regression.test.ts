@@ -21,6 +21,24 @@ function visibleText(html: string): string {
 }
 
 describe('renderer audit regressions', () => {
+  it.each(['//images.invalid/sample.png', '/\\images.invalid/sample.png'])(
+    'keeps a network-path reference literal in links, inline images and block images (%s)',
+    (path) => {
+      const html = render('[sample](' + path + ') ![photo](' + path + ')\n\n![block](' + path + ')')
+      expect(html).not.toMatch(/<(a|img)\b/)
+      expect(visibleText(html)).toContain(path)
+    },
+  )
+
+  it('preserves explicit external URLs and ordinary relative paths', () => {
+    const html = render(
+      '[sample](https://example.invalid/a) ![inline](../a.png)\n\n![block](/a.png)',
+    )
+    expect(html).toContain('href="https://example.invalid/a"')
+    expect(html).toContain('src="../a.png"')
+    expect(html).toContain('src="/a.png"')
+  })
+
   it('escapes query strings and image alt text exactly once', () => {
     const html = render(
       '[A & B](https://example.com?q=one&next=two) ![A & B](https://example.com/a_b.png?x=1&y=2)',

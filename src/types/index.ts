@@ -63,6 +63,9 @@ export type DesignThemeKey =
   | 'haitang'
   | 'shupian'
   | 'liujin'
+  | 'renwen'
+  | 'shuye'
+  | 'duizhao'
 
 export type CoverVariant =
   | 'editorial'
@@ -181,6 +184,7 @@ export interface WarningItem {
     | 'fewHeadings'
     | 'noHeading'
     | 'htmlCompatibility'
+    | 'htmlSafety'
 }
 
 export interface MarkdownStats {

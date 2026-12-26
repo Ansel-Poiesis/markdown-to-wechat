@@ -63,12 +63,13 @@ const fontFamilyOptions = (
   Object.entries(FONT_FAMILIES) as [FontFamilyKey, (typeof FONT_FAMILIES)['sans']][]
 ).map(([key, v]) => ({ key, label: v.label }))
 
-const fontSizeOptions = [12, 14, 16, 18, 20]
-const lineHeightOptions = [1, 1.6, 1.75, 1.8, 1.85, 1.9, 2, 2.6, 3]
-const pageMarginOptions = [12, 20, 28, 34, 36]
+const fontSizeOptions = [12, 14, 15, 16, 17, 18, 20]
+const lineHeightOptions = [1, 1.6, 1.75, 1.8, 1.85, 1.9, 1.95, 2, 2.1, 2.6, 2.7, 3]
+const pageMarginOptions = [10, 12, 14, 16, 20, 28, 34, 36]
 const paragraphSpacingOptions = [
   { label: '0.5', value: 0.5 },
   { label: '1.0', value: 1 },
+  { label: '1.25', value: 1.25 },
   { label: '1.5', value: 1.5 },
   { label: '2.0', value: 2 },
   { label: '2.5', value: 2.5 },
@@ -76,6 +77,8 @@ const paragraphSpacingOptions = [
 const letterSpacingOptions = [
   { label: '无', value: '' },
   { label: '0.6', value: '0.6px' },
+  { label: '0.8', value: '0.8px' },
+  { label: '1', value: '1px' },
   { label: '1.2', value: '1.2px' },
   { label: '2', value: '2px' },
   { label: '4', value: '4px' },
@@ -385,7 +388,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 
           <div class="setting-row setting-row--inline">
             <span class="control-label">字号</span>
-            <div class="segmented">
+            <div class="segmented segmented--measure">
               <button
                 v-for="size in fontSizeOptions"
                 :key="size"
@@ -414,7 +417,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 
           <div class="setting-row setting-row--inline">
             <span class="control-label">页边距</span>
-            <div class="segmented">
+            <div class="segmented segmented--measure">
               <button
                 v-for="margin in pageMarginOptions"
                 :key="margin"
@@ -442,7 +445,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 
           <div class="setting-row setting-row--inline">
             <span class="control-label">段距</span>
-            <div class="segmented">
+            <div class="segmented segmented--measure">
               <button
                 v-for="opt in paragraphSpacingOptions"
                 :key="opt.value"
@@ -458,7 +461,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 
           <div class="setting-row setting-row--inline">
             <span class="control-label">字距</span>
-            <div class="segmented">
+            <div class="segmented segmented--measure">
               <button
                 v-for="opt in letterSpacingOptions"
                 :key="opt.value"
@@ -1244,6 +1247,48 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
   border-bottom: 5px solid var(--theme-color);
 }
 
+.theme-card--shuye .theme-paper {
+  background: #fbfaf6;
+  gap: 7px;
+}
+.theme-card--shuye .theme-paper__title {
+  width: 57%;
+  height: 5px;
+  margin: 0 auto 6px;
+}
+.theme-card--duizhao .theme-paper__line--long {
+  margin-left: 6px;
+  width: 72%;
+  background: #637c76;
+}
+.theme-card--shuye .theme-paper__eyebrow,
+.theme-card--duizhao .theme-paper__eyebrow,
+.theme-card--shuye .theme-paper__accent {
+  display: none;
+}
+.theme-card--renwen .theme-paper {
+  background: var(--theme-canvas);
+  gap: 8px;
+}
+
+.theme-card--renwen .theme-paper__eyebrow,
+.theme-card--renwen .theme-paper__accent {
+  display: none;
+}
+
+.theme-card--renwen .theme-paper__title {
+  background: var(--theme-text);
+}
+
+.theme-card--renwen .theme-paper__line--long {
+  background: linear-gradient(
+    90deg,
+    var(--theme-border) 22%,
+    var(--theme-color) 22% 58%,
+    var(--theme-border) 58%
+  );
+}
+
 .theme-card__swatches {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -1368,6 +1413,17 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
   border-radius: 10px;
   background: var(--color-bg);
   border: 1px solid transparent;
+}
+
+.segmented--measure {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.segmented--measure .segmented-button {
+  font-size: 14px;
+  padding: 0 2px;
+  min-height: 34px;
 }
 
 .segmented--compact {
