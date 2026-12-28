@@ -15,11 +15,11 @@ export function renderAgentArticle(input: AgentRenderRequest) {
   const compatibility = {
     profile: request.profile,
     status:
-      request.profile === 'generic'
-        ? ('not_applicable' as const)
-        : rendered.valid
-          ? ('passed' as const)
-          : ('failed' as const),
+      !rendered.valid
+        ? ('failed' as const)
+        : request.profile === 'generic'
+          ? ('not_applicable' as const)
+          : ('passed' as const),
     issues: rendered.issues,
     scope:
       request.profile === 'wechat'

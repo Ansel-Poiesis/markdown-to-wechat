@@ -34,4 +34,33 @@ describe('analyzeArticle', () => {
     ])
     expect(document.hasCode).toBe(true)
   })
+
+  it('excludes fenced code blocks from hasImages and hasTables and recognizes h5/h6 headings', () => {
+    const codeOnly = analyzeArticle(`# 仅代码
+
+\`\`\`md
+![示例图](https://example.com/a.png)
+
+| 列一 | 列二 |
+| --- | --- |
+| A | B |
+\`\`\`
+
+##### 五级标题
+
+###### 六级标题`)
+
+    expect(codeOnly.hasCode).toBe(true)
+    expect(codeOnly.hasImages).toBe(false)
+    expect(codeOnly.hasTables).toBe(false)
+    expect(codeOnly.headings.map((h) => [h.level, h.text])).toEqual([
+      [1, '仅代码'],
+      [5, '五级标题'],
+      [6, '六级标题'],
+    ])
+
+    const withReal = analyzeArticle(`![实图](https://example.com/real.png)\n\n| A | B |\n| - | - |\n| 1 | 2 |`)
+    expect(withReal.hasImages).toBe(true)
+    expect(withReal.hasTables).toBe(true)
+  })
 })

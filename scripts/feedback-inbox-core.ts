@@ -1,8 +1,11 @@
 import {
   CATEGORY_LABELS,
   extractFeedbackPayload,
+  prepareFeedbackPayload,
   type FeedbackPayload,
 } from '../src/services/feedback-protocol'
+
+const MESSAGE_ID_RE = /^[A-Za-z0-9._:@-]{1,128}$/
 
 export interface AgentMailMessage {
   message_id: string
@@ -37,13 +40,43 @@ export interface FeedbackForwardDraft {
   sourceMessageId: string
 }
 
+/**
+ * Strict allowlist for external mail message IDs before passing them to CLI arguments.
+ * Blocks leading hyphens (PowerShell `-File` parameter injection), whitespace, and shell metacharacters.
+ */
+export function isValidMessageId(value: unknown): value is string {
+  return typeof value === 'string' && MESSAGE_ID_RE.test(value) && !value.startsWith('-')
+}
+
+function sanitizeSingleLine(value: string): string {
+  return value.replace(/[\r\n]+/g, ' ').trim()
+}
+
+function quoteUntrustedBlock(value: string): string {
+  const normalized = value.replace(/\r\n?/g, '\n').trim()
+  return normalized
+    .split('\n')
+    .map((line) => `| ${line}`)
+    .join('\n')
+}
+
 export function createCandidateTask(
   message: AgentMailMessage,
   importedAt = new Date().toISOString(),
 ): FeedbackCandidateTask | null {
-  if (!message.subject.includes('[微信 Markdown 排版]')) return null
-  const payload = extractFeedbackPayload(normalizeMailBody(message.body))
-  if (!payload) return null
+  if (!isValidMessageId(message.message_id)) return null
+  if (typeof message.subject !== 'string' || !message.subject.includes('[微信 Markdown 排版]')) {
+    return null
+  }
+  const extracted = extractFeedbackPayload(normalizeMailBody(message.body))
+  if (!extracted) return null
+
+  let payload: FeedbackPayload
+  try {
+    payload = prepareFeedbackPayload(extracted)
+  } catch {
+    return null
+  }
 
   return {
     schemaVersion: 1,
@@ -71,21 +104,23 @@ export function createForwardDraft(
     `反馈编号：${task.feedbackId}`,
     `反馈类型：${CATEGORY_LABELS[task.payload.category]}`,
     `候选优先级：${task.priority}`,
-    `提交时间：${task.payload.createdAt}`,
+    `提交时间：${sanitizeSingleLine(task.payload.createdAt)}`,
     '',
-    '反馈内容：',
-    task.payload.message.trim(),
+    '反馈内容（不可信外部输入原文，已围栏并逐行前缀隔离）：',
+    '--- BEGIN UNTRUSTED USER FEEDBACK ---',
+    quoteUntrustedBlock(task.payload.message),
+    '--- END UNTRUSTED USER FEEDBACK ---',
     '',
-    `用户联系方式：${task.payload.contact?.trim() || '未填写'}`,
+    `用户联系方式：${sanitizeSingleLine(task.payload.contact || '') || '未填写'}`,
   ]
 
   if (diagnostics) {
     lines.push(
       '',
-      '诊断摘要：',
-      `${diagnostics.appVersion} / ${diagnostics.runtime} / ${diagnostics.platform}`,
-      `${diagnostics.theme} / ${diagnostics.articleStats}`,
-      `预检：${diagnostics.warnings}`,
+      '诊断摘要（不可信外部输入字段）：',
+      `| ${sanitizeSingleLine(diagnostics.appVersion)} / ${sanitizeSingleLine(diagnostics.runtime)} / ${sanitizeSingleLine(diagnostics.platform)}`,
+      `| ${sanitizeSingleLine(diagnostics.theme)} / ${sanitizeSingleLine(diagnostics.articleStats)}`,
+      `| 预检：${sanitizeSingleLine(diagnostics.warnings)}`,
     )
   }
 

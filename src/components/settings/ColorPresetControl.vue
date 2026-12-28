@@ -22,9 +22,9 @@ const settings = useSettingsStore()
 const editingIndex = ref<number | null>(null)
 
 const labels: Record<ColorPresetKind, string[]> = {
-  text: ['墨色', '炭黑', '灰褐', '深蓝', '棕墨', '松绿', '雾紫', '夜蓝'],
-  accent: ['陶土', '酒红', '墨绿', '藏蓝', '琥珀', '雾紫', '青石', '玫瑰'],
-  background: ['纯白', '暖白', '米色', '浅灰', '淡绿', '雾蓝', '粉白', '淡紫'],
+  text: ['墨黑', '炭灰', '石板灰', '深铅灰', '褐墨', '松墨', '深松绿', '玄夜蓝'],
+  accent: ['竹青', '松柏绿', '翠微绿', '胭脂红', '钴蓝', '黛青', '赭橙', '朱砂红'],
+  background: ['纯白', '雪白', '宣纸暖白', '淡竹青', '月白', '杏仁暖', '素麻纸', '玉霜白'],
 }
 
 const presets = computed(
@@ -100,15 +100,15 @@ function updatePreset(event: Event) {
 
 .preset-editor {
   min-width: 0;
-  min-height: 32px;
-  padding: 4px 6px;
-  border-radius: 10px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: 8px;
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) 30px;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   background: var(--color-editor);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border);
   box-shadow: var(--shadow-inset-soft);
 }
 
@@ -116,13 +116,13 @@ function updatePreset(event: Event) {
   width: 18px;
   height: 18px;
   border-radius: 999px;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.16);
 }
 
 .preset-editor__label {
   min-width: 0;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 550;
   white-space: nowrap;
 }
@@ -151,7 +151,7 @@ function updatePreset(event: Event) {
   aspect-ratio: 1;
   justify-self: center;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--color-text) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text) 24%, transparent);
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--color-control-thumb) 42%, transparent),
     0 1px 2px rgb(0 0 0 / 0.1);
@@ -166,11 +166,11 @@ function updatePreset(event: Event) {
 }
 
 .color-swatch--light {
-  border-color: var(--color-border-subtle);
+  border-color: var(--color-border);
 }
 
 .color-swatch--active {
-  border-color: color-mix(in srgb, var(--color-text) 30%, transparent);
+  border-color: color-mix(in srgb, var(--color-text) 36%, transparent);
   box-shadow:
     inset 0 0 0 2px var(--color-surface),
     inset 0 0 0 3px currentColor,

@@ -1,0 +1,46 @@
+[
+  {
+    "file": "desktop-1280x900-yuebai.png",
+    "changedPixels": 291,
+    "totalPixels": 1152000,
+    "bbox": [
+      104,
+      108,
+      151,
+      120
+    ]
+  },
+  {
+    "file": "mobile-320x568-dark.png",
+    "changedPixels": 12450,
+    "totalPixels": 181760,
+    "bbox": [
+      0,
+      10,
+      320,
+      562
+    ]
+  },
+  {
+    "file": "mobile-320x568-qiuhe.png",
+    "changedPixels": 91,
+    "totalPixels": 181760,
+    "bbox": [
+      0,
+      64,
+      320,
+      512
+    ]
+  },
+  {
+    "file": "mobile-375x812-dark.png",
+    "changedPixels": 14429,
+    "totalPixels": 304500,
+    "bbox": [
+      0,
+      10,
+      375,
+      806
+    ]
+  }
+]

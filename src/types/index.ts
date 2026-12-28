@@ -63,6 +63,9 @@ export type DesignThemeKey =
   | 'haitang'
   | 'shupian'
   | 'liujin'
+  | 'renwen'
+  | 'shuye'
+  | 'duizhao'
 
 export type CoverVariant =
   | 'editorial'
@@ -167,6 +170,7 @@ export interface Template {
 export interface WarningItem {
   level: 'danger' | 'warn' | 'info' | 'ok'
   text: string
+  line?: number
   type?:
     | 'localImage'
     | 'embeddedImage'
@@ -181,6 +185,43 @@ export interface WarningItem {
     | 'fewHeadings'
     | 'noHeading'
     | 'htmlCompatibility'
+    | 'htmlSafety'
+}
+
+export type BlockAnchorKind =
+  | 'cover'
+  | 'toc'
+  | 'heading'
+  | 'paragraph'
+  | 'blockquote'
+  | 'list'
+  | 'table'
+  | 'code'
+  | 'image'
+  | 'callout'
+  | 'hr'
+  | 'footnotes'
+  | 'endMark'
+
+export interface BlockLineAnchor {
+  blockIndex: number
+  startLine: number
+  endLine: number
+  kind: BlockAnchorKind
+}
+
+export interface MarkdownRenderWithMapResult {
+  html: string
+  anchors: BlockLineAnchor[]
+}
+
+export interface FigureLocateTarget {
+  index: number
+  alt: string
+  src?: string
+  line?: number
+  blockIndex?: number
+  altOccurrence?: number
 }
 
 export interface MarkdownStats {

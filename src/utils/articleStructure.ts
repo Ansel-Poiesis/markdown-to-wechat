@@ -26,6 +26,8 @@ export function analyzeArticle(markdown: string): ArticleDocument {
   let sectionIndex = 0
   let fence: CodeFence | undefined
   let hasCode = false
+  let hasImages = false
+  let hasTables = false
   let inDirective = false
 
   for (const raw of markdown.replace(/\r\n/g, '\n').split('\n')) {
@@ -35,7 +37,11 @@ export function analyzeArticle(markdown: string): ArticleDocument {
       continue
     }
     if (inDirective) {
-      if (line === ':::') inDirective = false
+      if (line === ':::') {
+        inDirective = false
+      } else if (!hasImages && /!\[[^\]]*]\([^)]+\)/.test(raw)) {
+        hasImages = true
+      }
       continue
     }
     fence = openingCodeFence(raw)
@@ -48,7 +54,10 @@ export function analyzeArticle(markdown: string): ArticleDocument {
       continue
     }
 
-    const match = /^(#{1,4})\s+(.+)$/.exec(line)
+    if (!hasImages && /!\[[^\]]*]\([^)]+\)/.test(raw)) hasImages = true
+    if (!hasTables && /^\s*\|.+\|\s*$/.test(raw)) hasTables = true
+
+    const match = /^(#{1,6})\s+(.+)$/.exec(line)
     if (!match) continue
     const level = match[1]?.length || 1
     if (level === 2) sectionIndex += 1
@@ -65,8 +74,8 @@ export function analyzeArticle(markdown: string): ArticleDocument {
     headings,
     sectionCount: sectionIndex,
     hasCode,
-    hasImages: /!\[[^\]]*]\([^)]+\)/.test(markdown),
-    hasTables: /^\s*\|.+\|\s*$/m.test(markdown),
+    hasImages,
+    hasTables,
   }
 }
 

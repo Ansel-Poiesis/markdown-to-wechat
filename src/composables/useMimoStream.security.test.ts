@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mimoFormatStream } from './useMimoStream'
 
-const streamOptions = { apiKey: 'test-key', onChunk: () => undefined }
+const streamOptions = { apiKey: 'test-key', onProgress: () => undefined }
 const goodChunk = 'data: {"choices":[{"delta":{"content":"正文"}}]}\n'
 describe('MiMo stream red team (mock network only)', () => {
   afterEach(() => {
@@ -79,7 +79,7 @@ describe('MiMo stream red team (mock network only)', () => {
       mimoFormatStream('原文', {
         ...streamOptions,
         signal: controller.signal,
-        onChunk: () => controller.abort(),
+        onProgress: () => controller.abort(),
       }),
     ).rejects.toThrow()
   })

@@ -1,6 +1,7 @@
+import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
 import { describe, expect, it } from 'vitest'
 import { designThemes } from '@/config/designThemes'
-import { renderMarkdown } from '@/utils/markdownRenderer'
+import { renderMarkdown, renderMarkdownWithMap, sanitizeHtmlText } from '@/utils/markdownRenderer'
 import { validateWechatHtml } from '@/utils/wechatHtml'
 import type { CodeTheme, DesignThemeKey, ThemeBase } from '@/types'
 
@@ -327,5 +328,237 @@ describe('renderMarkdown edge cases', () => {
     expect(html.match(/<span leaf="">\[1\]<\/span><\/sup>/g)?.length).toBe(2)
     expect(html).not.toContain('<a ')
     expect(html).toContain('[坏](javascript:alert(1))')
+  })
+
+  it('renders h5/h6 headings as safe h4 visual headings and supports short GFM table separators', () => {
+    const html = renderMarkdown(
+      `##### 五级标题
+
+###### 六级标题
+
+| 列一 | 列二 | 列三 | 列四 |
+| - | :-: | -: | :- |
+| A | B | C | D |`,
+      theme('qiuhe'),
+      codeTheme,
+    )
+
+    expect(validateWechatHtml(html).valid).toBe(true)
+    const text = html.replace(/<[^>]+>/g, '')
+    expect(text).toContain('五级标题')
+    expect(text).toContain('六级标题')
+    expect(text).not.toContain('#####')
+    expect(text).not.toContain('######')
+    expect(html).toContain('<table style="width:100%;border-collapse:collapse;table-layout:auto">')
+    expect(html).toContain('word-break:break-word;overflow-wrap:break-word')
+    expect(html).toContain('text-align:center')
+    expect(html).toContain('text-align:right')
+  })
+
+  it('renders task lists without double markers and supports lists inside blockquotes', () => {
+    const html = renderMarkdown(
+      `- [x] 已完成任务
+- [ ] 待完成任务
+- 普通条目
+
+> 引用说明
+> - 引用内列表一
+> - 引用内列表二
+> 1. 引用内步骤一`,
+      theme('qiuhe'),
+      codeTheme,
+    )
+
+    expect(validateWechatHtml(html).valid).toBe(true)
+    expect(html).not.toContain('calc(')
+    const text = html.replace(/<[^>]+>/g, '')
+    expect(text).toContain('☑已完成任务')
+    expect(text).toContain('☐待完成任务')
+    expect(text).not.toContain('•☑')
+    expect(text).not.toContain('• ☑')
+    expect(text).not.toContain('•☐')
+    expect(text).not.toContain('• ☐')
+    expect(text).toContain('•普通条目')
+    expect(text).toContain('•引用内列表一')
+    expect(text).toContain('•引用内列表二')
+    expect(text).toContain('01引用内步骤一')
+    expect(text).not.toContain('- 引用内列表一')
+  })
+
+  it('adds progressive text-wrap:balance on covers and horizontal scroll without white-space:pre on code blocks', () => {
+    const html = renderMarkdown(
+      '# 这是一篇较长的封面标题\n\n```ts\nconst longLine = "a".repeat(120)\n```',
+      theme('qiuhe'),
+      codeTheme,
+    )
+
+    expect(validateWechatHtml(html).valid).toBe(true)
+    expect(html).toContain('text-wrap:balance')
+    expect(html).toContain('overflow-x:auto')
+    expect(html).toContain('white-space:nowrap')
+    expect(html).not.toMatch(/white-space\s*:\s*pre/i)
+  })
+
+  it.each(Object.keys(designThemes) as DesignThemeKey[])(
+    'renderMarkdownWithMap is byte-identical to renderMarkdown with zero attribute pollution and 1:1 block anchors for %s',
+    (key) => {
+      const richDoc = `# 封面标题
+
+::: lead 导语
+第一段导语。
+:::
+
+## 第一节
+
+段落一第一行
+段落一第二行
+
+> 引用内容
+> - 引用条目
+
+- 列表甲
+  - 嵌套乙
+
+## 第二节
+
+| A | B |
+| - | - |
+| 1 | 2 |
+
+\`\`\`ts
+const x = 1
+\`\`\`
+
+![图一](https://example.com/1.png "一")
+![图二](https://example.com/2.png "二")
+
+## 第三节
+
+含 [外链](https://example.com) 与脚注[^n]。
+
+---
+
+::: signature 署名人
+签名
+:::
+
+[^n]: 注释内容`
+
+      const t = theme(key)
+      t.componentOverrides = { endMarkMode: 'show', endMarkText: '完' }
+      const mapped = renderMarkdownWithMap(richDoc, t, codeTheme)
+      const plain = renderMarkdown(richDoc, t, codeTheme)
+
+      expect(mapped.html).toBe(plain)
+      expect(mapped.html).not.toMatch(/\s(?:data-[a-z0-9-]+|id|class)=/i)
+      expect(validateWechatHtml(mapped.html).valid).toBe(true)
+
+      const root = parseFragment(mapped.html).childNodes.find(
+        (node): node is DefaultTreeAdapterTypes.Element => 'tagName' in node,
+      )
+      expect(root).toBeDefined()
+      const directElements = (root?.childNodes ?? []).filter(
+        (node): node is DefaultTreeAdapterTypes.Element => 'tagName' in node,
+      )
+      expect(mapped.anchors.length).toBe(directElements.length)
+      mapped.anchors.forEach((anchor, idx) => {
+        expect(anchor.blockIndex).toBe(idx)
+        expect(anchor.startLine).toBeGreaterThanOrEqual(1)
+        expect(anchor.endLine).toBeGreaterThanOrEqual(anchor.startLine)
+      })
+      expect(mapped.anchors[0]).toEqual({
+        blockIndex: 0,
+        startLine: 1,
+        endLine: 1,
+        kind: 'cover',
+      })
+      expect(mapped.anchors.some((a) => a.kind === 'callout')).toBe(true)
+      expect(mapped.anchors.some((a) => a.kind === 'heading')).toBe(true)
+      expect(mapped.anchors.some((a) => a.kind === 'paragraph')).toBe(true)
+      expect(mapped.anchors.some((a) => a.kind === 'blockquote')).toBe(true)
+      expect(mapped.anchors.some((a) => a.kind === 'list')).toBe(true)
+      expect(mapped.anchors.some((a) => a.kind === 'table')).toBe(true)
+      expect(mapped.anchors.some((a) => a.kind === 'code')).toBe(true)
+      expect(mapped.anchors.some((a) => a.kind === 'image')).toBe(true)
+      expect(mapped.anchors.some((a) => a.kind === 'hr')).toBe(true)
+      expect(mapped.anchors.some((a) => a.kind === 'footnotes')).toBe(true)
+      expect(mapped.anchors[mapped.anchors.length - 1]?.kind).toBe('endMark')
+    },
+  )
+
+  it('sanitizeHtmlText normalizes lone surrogates, NUL and strips disallowed control/noncharacters while preserving emoji', () => {
+    const cleaned = sanitizeHtmlText(
+      'a\uDC00\uDC00b\u0000c\u0007d\u007fe\u0085f\uFDD0g\uFFFEh\u{1FFFE}i\u{10FFFF}🎉𠮷',
+    )
+    expect(cleaned).toBe('a\uFFFD\uFFFDb\uFFFDcdefghi🎉𠮷')
+  })
+
+  it('prevents wide table headers (>= 4 cols) from hard-wrapping on 375px mobile preview while keeping WeChat HTML valid', () => {
+    const wideTableMd = `| 项目 | 主题跟随 | 独立变体 | 微信后台表现 | 备注说明 |
+| --- | :---: | :---: | --- | --- |
+| 宽表 | 支持 | 保留 | 横向滑动正常 | 表头不断字 |`
+    for (const key of ['qiuhe', 'renwen'] as const) {
+      const html = renderMarkdown(wideTableMd, theme(key), codeTheme)
+      expect(validateWechatHtml(html).valid).toBe(true)
+      expect(html).toContain('table-layout:auto')
+      const thMatches = [...html.matchAll(/<th\s+style="([^"]*)"/g)]
+      expect(thMatches.length).toBe(5)
+      for (const m of thMatches) {
+        expect(m[1]).toContain('white-space:nowrap')
+        expect(m[1]).toContain('min-width:88px')
+      }
+      const tdMatches = [...html.matchAll(/<td\s+style="([^"]*)"/g)]
+      expect(tdMatches.length).toBe(5)
+      for (const m of tdMatches) {
+        expect(m[1]).toContain('min-width:88px')
+        expect(m[1]).toContain('word-break:break-word')
+      }
+    }
+
+    const narrowTableMd = `| 列一 | 列二 | 列三 |
+| --- | --- | --- |
+| 甲 | 乙 | 丙 |`
+    const narrowHtml = renderMarkdown(narrowTableMd, theme('qiuhe'), codeTheme)
+    expect(narrowHtml).toContain('table-layout:fixed')
+    expect(narrowHtml).not.toContain('min-width:88px')
+    expect(narrowHtml).not.toMatch(/<th\s+style="[^"]*white-space:nowrap/)
+  })
+
+  it('keeps footnote anchor startLine/endLine monotonic even when footnotes are defined before body text', () => {
+    const earlyFootnoteMd = `# 标题
+
+[^1]: 文首提前定义的注释内容
+
+正文第一段引用[^1]。
+
+正文第二段含 [外链](https://example.com)。
+
+正文结尾段落。`
+    const mapped = renderMarkdownWithMap(earlyFootnoteMd, theme('qiuhe'), codeTheme)
+    expect(validateWechatHtml(mapped.html).valid).toBe(true)
+    expect(mapped.anchors.length).toBeGreaterThanOrEqual(4)
+    for (let i = 1; i < mapped.anchors.length; i += 1) {
+      const prev = mapped.anchors[i - 1]!
+      const curr = mapped.anchors[i]!
+      expect(curr.startLine).toBeGreaterThanOrEqual(prev.startLine)
+      expect(curr.endLine).toBeGreaterThanOrEqual(curr.startLine)
+      expect(curr.endLine).toBeGreaterThanOrEqual(prev.endLine)
+    }
+    const footnoteAnchors = mapped.anchors.filter((a) => a.kind === 'footnotes')
+    expect(footnoteAnchors.length).toBe(2)
+
+    const earlyOnlyMd = `[^1]: 仅文首定义
+
+第一段[^1]。
+
+最后一段。`
+    const mappedEarlyOnly = renderMarkdownWithMap(earlyOnlyMd, theme('renwen'), codeTheme)
+    for (let i = 1; i < mappedEarlyOnly.anchors.length; i += 1) {
+      expect(mappedEarlyOnly.anchors[i]!.startLine).toBeGreaterThanOrEqual(
+        mappedEarlyOnly.anchors[i - 1]!.startLine,
+      )
+    }
+    const lastFn = mappedEarlyOnly.anchors.find((a) => a.kind === 'footnotes')
+    expect(lastFn?.startLine).toBe(5)
   })
 })

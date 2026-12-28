@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { parseFragment } from 'parse5'
 import { codeThemes, themes } from '@/config/themes'
 import { renderWechatMarkdown } from '@/services/wechatRenderer'
-import { highlightCode, MarkdownRenderLimitError, renderMarkdown } from '@/utils/markdownRenderer'
+import {
+  highlightCode,
+  MarkdownRenderLimitError,
+  renderMarkdown,
+  renderMarkdownWithMap,
+  safeImageUrl,
+  safeUrl,
+} from '@/utils/markdownRenderer'
 import { analyzeArticle } from '@/utils/articleStructure'
 
 function render(markdown: string) {
@@ -21,6 +28,24 @@ function visibleText(html: string): string {
 }
 
 describe('renderer audit regressions', () => {
+  it.each(['//images.invalid/sample.png', '/\\images.invalid/sample.png'])(
+    'keeps a network-path reference literal in links, inline images and block images (%s)',
+    (path) => {
+      const html = render('[sample](' + path + ') ![photo](' + path + ')\n\n![block](' + path + ')')
+      expect(html).not.toMatch(/<(a|img)\b/)
+      expect(visibleText(html)).toContain(path)
+    },
+  )
+
+  it('preserves explicit external URLs and ordinary relative paths', () => {
+    const html = render(
+      '[sample](https://example.invalid/a) ![inline](../a.png)\n\n![block](/a.png)',
+    )
+    expect(html).toContain('href="https://example.invalid/a"')
+    expect(html).toContain('src="../a.png"')
+    expect(html).toContain('src="/a.png"')
+  })
+
   it('escapes query strings and image alt text exactly once', () => {
     const html = render(
       '[A & B](https://example.com?q=one&next=two) ![A & B](https://example.com/a_b.png?x=1&y=2)',
@@ -186,5 +211,117 @@ describe('renderer audit regressions', () => {
   it('charges table padding before allocating the header-by-row product', () => {
     const source = 'a | '.repeat(500) + '\n' + '--- | '.repeat(500) + '\n' + 'x |\n'.repeat(500)
     expect(() => render(source)).toThrow(MarkdownRenderLimitError)
+  })
+
+  it('sanitizes lone UTF-16 surrogates, all 7 boundary control/noncharacter classes and Windows backslash image paths without htmlSafety DoS', () => {
+    const cases: Array<{ name: string; md: string; options?: Parameters<typeof renderWechatMarkdown>[1] }> = [
+      { name: 'lone surrogates', md: '正文 a\uDC00\uDC00 结尾' },
+      { name: 'code block NUL', md: '```ts\nconst a = "\u0000"\n```' },
+      { name: 'image alt NUL', md: '![图\u0000名](https://example.com/a.png)' },
+      { name: 'endMarkText C0', md: '# 标题\n\n正文', options: { endMark: 'show', endMarkText: '完\u0007结' } },
+      { name: 'TOC heading C0', md: '# 标题\n\n## 第一\u0007节\n\n正文\n\n## 第二节\n\n正文', options: { toc: 'show' } },
+      { name: 'C1 control char', md: '中文\u0085换行与\u009f结尾' },
+      { name: 'BMP & supplementary noncharacters', md: '中文\uFFFE和\uFDD0与\u{1FFFE}与\u{10FFFF}字符' },
+      { name: 'Windows backslash image path', md: '![本地图](images\\pic.png)\n\n文内 ![行内](assets\\a.png) 正常正文。' },
+      { name: 'Windows backslash image path on humanist theme', md: '![本地图](images\\pic.png)\n\n正常正文。', options: { theme: 'renwen' } },
+    ]
+    for (const c of cases) {
+      const res = renderWechatMarkdown(c.md, c.options)
+      expect(res.valid, `${c.name}: ${JSON.stringify(res.issues)}`).toBe(true)
+      expect(res.html.length).toBeGreaterThan(0)
+      expect(res.html).not.toContain('src="images\\pic.png"')
+      expect(res.html).not.toContain('src="assets\\a.png"')
+    }
+  })
+
+  it('narrowly whitelists theme.underlineMode and theme.boldMode against CSS declaration injection', () => {
+    const poisoned = {
+      ...themes.magazine!.base,
+      underlineMode: 'solid;display:none;z-index:99999',
+      boldMode: 'color;display:none',
+    }
+    const html = renderMarkdown('正文 __受影响下划线__ 与 **加粗文字** 结束', poisoned, codeThemes.paper!)
+    expect(html).not.toContain('display:none')
+    expect(html).not.toContain('z-index:99999')
+    expect(html).toContain('text-decoration-style:solid')
+
+    const urlPoisoned = {
+      ...themes.magazine!.base,
+      underlineMode: 'solid;background:url(https://evil.test/leak)',
+    }
+    const res = renderMarkdown('正文 __下划线__ 结束', urlPoisoned, codeThemes.paper!)
+    expect(res).not.toContain('evil.test')
+    expect(res).toContain('text-decoration-style:solid')
+  })
+
+  it('preserves code identifiers and bare URLs with __ while keeping real underlines, nested emphasis and valid non-overlapping tags', () => {
+    const idAndUrl = render(
+      'Python 的 __init__、__main__、foo__bar__baz 与 https://example.com/a__b__c 保留原样，但 __重点标记__ 和 __key point__ 正常下划线。',
+    )
+    expect(visibleText(idAndUrl)).toContain('__init__')
+    expect(visibleText(idAndUrl)).toContain('__main__')
+    expect(visibleText(idAndUrl)).toContain('foo__bar__baz')
+    expect(visibleText(idAndUrl)).toContain('https://example.com/a__b__c')
+    expect(idAndUrl).not.toMatch(/text-decoration:underline[^>]*>(?:<span[^>]*>)?init/)
+    expect(idAndUrl).toMatch(/text-decoration:underline[^>]*>重点标记<\/span>/)
+    expect(idAndUrl).toMatch(/text-decoration:underline[^>]*>key point<\/span>/)
+
+    const nested = render('**粗体中 *斜体* 文字** 与 *斜体中 **粗体** 文字* 与 ***粗斜体***')
+    expect(nested).toMatch(/<strong[^>]*>粗体中 <em>斜体<\/em> 文字<\/strong>/)
+    expect(nested).toMatch(/<em>斜体中 <strong[^>]*>粗体<\/strong> 文字<\/em>/)
+    expect(nested).toMatch(/<strong[^>]*><em>粗斜体<\/em><\/strong>/)
+
+    const crossing = renderWechatMarkdown('~~删除 __交叉~~ 标签__ 与 **粗体 ~~交叉** 删除~~')
+    expect(crossing.valid, JSON.stringify(crossing.issues)).toBe(true)
+    expect(crossing.html).not.toMatch(/<del>[^<]*<span[^>]*text-decoration:underline[^]*?<\/del>/)
+    expect(visibleText(crossing.html)).toContain('删除 __交叉 标签__')
+    expect(visibleText(crossing.html)).toContain('粗体 ~~交叉 删除~~')
+  })
+
+  it('supports CommonMark angle-bracket URLs and single-quoted titles in standalone images across themes and rejects residual angle brackets in safeUrl', () => {
+    expect(safeUrl('<https://example.com/b.png>', 'image')).toBe('')
+    expect(safeImageUrl('<https://example.com/b.png>')).toBe('')
+    expect(safeUrl('https://example.com/a>b', 'link')).toBe('')
+
+    const angleOnly = '![图B](<https://example.com/b.png>)'
+    const singleQuote = "![图A](https://example.com/a.png '单引号')"
+    const combined = `${singleQuote}\n${angleOnly}`
+
+    // Standard theme: both angle-bracket URL and single-quoted title render as image blocks and pass WeChat gate
+    const qiuheAngle = renderWechatMarkdown(angleOnly, { theme: 'qiuhe' })
+    expect(qiuheAngle.valid, JSON.stringify(qiuheAngle.issues)).toBe(true)
+    expect(qiuheAngle.html).toContain('src="https://example.com/b.png"')
+    expect(qiuheAngle.html).not.toContain('&lt;https://')
+
+    const qiuheSingle = renderWechatMarkdown(singleQuote, { theme: 'qiuhe' })
+    expect(qiuheSingle.valid, JSON.stringify(qiuheSingle.issues)).toBe(true)
+    expect(qiuheSingle.html).toContain('src="https://example.com/a.png"')
+    expect(visibleText(qiuheSingle.html)).toContain('单引号')
+    const qiuheSingleMapped = renderMarkdownWithMap(singleQuote, {
+      ...themes.magazine!.base,
+      designKey: 'qiuhe',
+    })
+    expect(qiuheSingleMapped.anchors[0]?.kind).toBe('image')
+
+    // Humanist photo-group theme: consecutive single-quoted + angle-bracket images form a diptych
+    const renwenGroup = renderWechatMarkdown(combined, { theme: 'renwen' })
+    expect(renwenGroup.valid, JSON.stringify(renwenGroup.issues)).toBe(true)
+    expect(renwenGroup.html).toContain('display:flex')
+    expect(renwenGroup.html).toContain('width:50%')
+    expect(renwenGroup.html).toContain('src="https://example.com/a.png"')
+    expect(renwenGroup.html).toContain('src="https://example.com/b.png"')
+    expect(renwenGroup.html).not.toContain('&lt;https://')
+    expect(visibleText(renwenGroup.html)).toContain('单引号')
+    expect(visibleText(renwenGroup.html)).toContain('图B')
+    const renwenMapped = renderMarkdownWithMap(combined, {
+      ...themes.magazine!.base,
+      designKey: 'renwen',
+    })
+    expect(renwenMapped.anchors[0]).toMatchObject({ kind: 'image', startLine: 1, endLine: 2 })
+
+    // Unclosed angle bracket must never emit broken <img src="&lt;...&gt;">
+    const broken = renderWechatMarkdown('![坏图](<https://example.com/b.png)', { theme: 'qiuhe' })
+    expect(broken.valid, JSON.stringify(broken.issues)).toBe(true)
+    expect(broken.html).not.toContain('<img ')
   })
 })

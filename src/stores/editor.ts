@@ -10,6 +10,7 @@ export interface WorkspaceBackup {
   draftId: number | null
   content: string
   updatedAt: string
+  baseUpdatedAt?: string
 }
 
 function isWorkspaceBackup(value: unknown): value is WorkspaceBackup {
@@ -21,8 +22,20 @@ function isWorkspaceBackup(value: unknown): value is WorkspaceBackup {
       (Number.isSafeInteger(candidate.draftId) && Number(candidate.draftId) >= 0)) &&
     typeof candidate.content === 'string' &&
     typeof candidate.updatedAt === 'string' &&
+    (candidate.baseUpdatedAt === undefined ||
+      (typeof candidate.baseUpdatedAt === 'string' &&
+        Number.isFinite(Date.parse(candidate.baseUpdatedAt)))) &&
     Number.isFinite(Date.parse(candidate.updatedAt)),
   )
+}
+
+function parseRecovery(raw: string): WorkspaceBackup | null {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return isWorkspaceBackup(parsed) ? parsed : null
+  } catch {
+    return null
+  }
 }
 
 export const useEditorStore = defineStore('editor', () => {
@@ -31,16 +44,24 @@ export const useEditorStore = defineStore('editor', () => {
   const saveState = ref('已自动保存')
   const editorView = shallowRef<unknown>(null)
   const recovery = ref<WorkspaceBackup | null>(null)
+  const switching = ref(false)
   const drafts = useDraftStore()
   let readFailed = false
+  let tabStorage: Storage | undefined
+  let saveTimer: ReturnType<typeof setTimeout> | null = null
 
   try {
-    const storedRecovery = localStorage.getItem(RECOVERY_KEY)
-    if (storedRecovery !== null) {
-      const parsed: unknown = JSON.parse(storedRecovery)
-      if (!isWorkspaceBackup(parsed)) throw new Error('Invalid workspace backup')
-      recovery.value = parsed
-      content.value = parsed.content
+    tabStorage = typeof sessionStorage !== 'undefined' ? sessionStorage : undefined
+    const tabRaw = tabStorage?.getItem(RECOVERY_KEY) ?? null
+    const sharedRaw = localStorage.getItem(RECOVERY_KEY)
+    const restored =
+      (tabRaw !== null ? parseRecovery(tabRaw) : null) ??
+      (sharedRaw !== null ? parseRecovery(sharedRaw) : null)
+    if (restored) {
+      recovery.value = restored
+      content.value = restored.content
+    } else if (tabRaw !== null || sharedRaw !== null) {
+      throw new Error('Invalid workspace backup')
     } else {
       content.value = localStorage.getItem(STORAGE_KEY) ?? ''
     }
@@ -51,9 +72,28 @@ export const useEditorStore = defineStore('editor', () => {
     saveState.value = '保存失败'
   }
 
-  const setContent = (value: string) => {
+  const setContent = (value: string, options?: { deferSave?: boolean; delayMs?: number }) => {
     content.value = value
-    saveDraft()
+    if (options?.deferSave) {
+      scheduleSaveDraft(options.delayMs)
+    } else {
+      saveDraft()
+    }
+  }
+
+  async function withDraftSwitch(action: () => Promise<void>): Promise<void> {
+    if (switching.value) return
+    switching.value = true
+    try {
+      await action()
+    } finally {
+      switching.value = false
+    }
+  }
+
+  async function saveBeforeSwitch(): Promise<boolean> {
+    if ((saveTimer !== null || persistenceError.value) && !flushDraft()) return false
+    return drafts.updateActiveDraft(content.value)
   }
 
   const markSaving = () => {
@@ -64,24 +104,94 @@ export const useEditorStore = defineStore('editor', () => {
     saveState.value = persistenceError.value ? '保存失败' : '已自动保存'
   }
 
+  function scheduleSaveDraft(delayMs = 250): void {
+    if (readFailed) return
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    if (delayMs <= 0) {
+      saveDraft()
+      return
+    }
+    markSaving()
+    saveTimer = setTimeout(() => {
+      saveTimer = null
+      saveDraft()
+    }, delayMs)
+  }
+
+  function flushDraft(): boolean {
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+      return saveDraft()
+    }
+    if (readFailed) return false
+    if (
+      persistenceError.value ||
+      recovery.value === null ||
+      recovery.value.content !== content.value ||
+      recovery.value.draftId !== drafts.activeDraftId
+    ) {
+      return saveDraft()
+    }
+    return true
+  }
+
   function saveDraft(): boolean {
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
     // Never overwrite an unreadable backup with an empty initial workspace.
     if (readFailed) return false
     markSaving()
     try {
       // Content and identity are written together, independently of the larger draft archive.
-      const timestamp = Math.max(
-        Date.now(),
-        Date.parse(recovery.value?.updatedAt || '') + 1 || 0,
-        Date.parse(drafts.activeDraft?.updatedAt || '') + 1 || 0,
-      )
+      const baseUpdatedAt = drafts.activeBaseUpdatedAt ?? undefined
+      const archived =
+        baseUpdatedAt &&
+        drafts.activeDraft?.content === content.value &&
+        drafts.activeDraft.updatedAt === baseUpdatedAt &&
+        !drafts.persistenceError
+      const timestamp = archived
+        ? Date.parse(baseUpdatedAt)
+        : Math.max(
+            Date.now(),
+            Date.parse(recovery.value?.updatedAt || '') + 1 || 0,
+            Date.parse(baseUpdatedAt || '') + 1 || 0,
+          )
       const backup: WorkspaceBackup = {
         version: 1,
         draftId: drafts.activeDraftId,
         content: content.value,
         updatedAt: new Date(timestamp).toISOString(),
+        baseUpdatedAt,
       }
-      localStorage.setItem(RECOVERY_KEY, JSON.stringify(backup))
+      const serialized = JSON.stringify(backup)
+      // Write durable shared localStorage first; only mirror to sessionStorage once
+      // localStorage succeeds so QuotaExceededError cannot create split-brain state.
+      const previousLocal = localStorage.getItem(RECOVERY_KEY)
+      localStorage.setItem(RECOVERY_KEY, serialized)
+      if (tabStorage) {
+        try {
+          tabStorage.setItem(RECOVERY_KEY, serialized)
+        } catch (tabError) {
+          try {
+            if (previousLocal === null) {
+              if (typeof localStorage.removeItem === 'function') {
+                localStorage.removeItem(RECOVERY_KEY)
+              }
+            } else {
+              localStorage.setItem(RECOVERY_KEY, previousLocal)
+            }
+          } catch {
+            // Keep original tabStorage write error as the reported failure.
+          }
+          throw tabError
+        }
+      }
       recovery.value = backup
       persistenceError.value = null
       markSaved()
@@ -101,8 +211,13 @@ export const useEditorStore = defineStore('editor', () => {
     recovery: computed(() => recovery.value),
     editorView,
     setContent,
+    saveBeforeSwitch,
+    switching,
+    withDraftSwitch,
     markSaving,
     markSaved,
     saveDraft,
+    scheduleSaveDraft,
+    flushDraft,
   }
 })

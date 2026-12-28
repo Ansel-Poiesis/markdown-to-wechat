@@ -71,7 +71,13 @@ export function formatFeedbackBody(payload: FeedbackPayload): string {
   return lines.join('\n')
 }
 
+const ISO_TIMESTAMP_RE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/
+
 export function redactFeedbackPageUrl(value: string): string {
+  if (value === '[local-app]' || value === '[unavailable]' || value === 'file:///[local-app]') {
+    return value
+  }
   try {
     const url = new URL(value)
     if (url.protocol === 'file:') return 'file:///[local-app]'
@@ -97,6 +103,7 @@ export function prepareFeedbackPayload(payload: FeedbackPayload): FeedbackPayloa
     (payload.contact != null &&
       (typeof payload.contact !== 'string' || payload.contact.length > 120)) ||
     typeof payload.createdAt !== 'string' ||
+    !ISO_TIMESTAMP_RE.test(payload.createdAt) ||
     !Number.isFinite(Date.parse(payload.createdAt))
   ) {
     throw new Error('反馈内容格式无效')
@@ -154,38 +161,43 @@ export function extractMachineFeedbackPayload(content: string): FeedbackPayload 
       parsed.schemaVersion !== 1 ||
       parsed.product !== FEEDBACK_PRODUCT ||
       typeof parsed.feedbackId !== 'string' ||
-      !/^FB-\d{8}-[A-Z0-9]{6}$/.test(parsed.feedbackId) ||
       !isFeedbackCategory(parsed.category) ||
       typeof parsed.message !== 'string' ||
       typeof parsed.createdAt !== 'string'
     ) {
       return null
     }
-    return {
+    return prepareFeedbackPayload({
       feedbackId: parsed.feedbackId,
       category: parsed.category,
       message: parsed.message,
-      contact: typeof parsed.contact === 'string' ? parsed.contact : undefined,
-      diagnostics: isFeedbackDiagnostics(parsed.diagnostics) ? parsed.diagnostics : undefined,
+      contact: parsed.contact,
+      diagnostics: parsed.diagnostics,
       createdAt: parsed.createdAt,
-    }
+    })
   } catch {
     return null
   }
 }
 
 export function extractFeedbackPayload(content: string): FeedbackPayload | null {
-  return extractReadableFeedbackPayload(content) || extractMachineFeedbackPayload(content)
-}
-
-function extractReadableFeedbackPayload(content: string): FeedbackPayload | null {
   const normalized = content.replaceAll('\r\n', '\n')
-  const feedbackId = readLine(normalized, '反馈编号')
-  const categoryLabel = readLine(normalized, '反馈类型')
-  const createdAt = readLine(normalized, '提交时间')
-  const messageMatch = normalized.match(/(?:^|\n)反馈内容：\s*\n([\s\S]*?)\n+联系方式：([^\n]*)/)
-  const message = messageMatch?.[1]?.trim() || ''
-  const contact = messageMatch?.[2]?.trim() || ''
+  const footerIndex = normalized.lastIndexOf('\n联系方式：')
+  if (footerIndex < 0) return extractMachineFeedbackPayload(normalized)
+  const footer = normalized.slice(footerIndex + 1)
+  // Legacy senders appended a machine block. Markers quoted inside the message are user text.
+  const machine = extractMachineFeedbackPayload(footer)
+  if (machine) return machine
+
+  const body = normalized.slice(0, footerIndex)
+  const marker = /^反馈内容：[^\S\n]*\n/m.exec(body)
+  if (!marker) return null
+  const header = body.slice(0, marker.index)
+  const feedbackId = readLine(header, '反馈编号')
+  const categoryLabel = readLine(header, '反馈类型')
+  const createdAt = readLine(header, '提交时间')
+  const message = body.slice(marker.index + marker[0].length).trim()
+  const contact = readLine(footer, '联系方式')
   const category = Object.entries(CATEGORY_LABELS).find(([, label]) => label === categoryLabel)?.[0]
 
   if (
@@ -198,19 +210,23 @@ function extractReadableFeedbackPayload(content: string): FeedbackPayload | null
     return null
   }
 
-  const diagnostics = readDiagnostics(normalized)
-  return {
-    feedbackId,
-    category,
-    message,
-    contact: contact && contact !== '未填写' ? contact : undefined,
-    diagnostics,
-    createdAt,
+  const diagnostics = readDiagnostics(footer)
+  try {
+    return prepareFeedbackPayload({
+      feedbackId,
+      category,
+      message,
+      contact: contact && contact !== '未填写' ? contact : undefined,
+      diagnostics,
+      createdAt,
+    })
+  } catch {
+    return null
   }
 }
 
 function readDiagnostics(content: string): FeedbackDiagnostics | undefined {
-  const diagnostics: FeedbackDiagnostics = {
+  const diagnostics = {
     appVersion: readLine(content, '应用版本'),
     runtime: readLine(content, '运行环境'),
     platform: readLine(content, '系统平台'),
@@ -220,12 +236,12 @@ function readDiagnostics(content: string): FeedbackDiagnostics | undefined {
     warnings: readLine(content, '预检信息'),
     pageUrl: readLine(content, '页面地址'),
   }
-  return Object.values(diagnostics).every(Boolean) ? diagnostics : undefined
+  return isFeedbackDiagnostics(diagnostics) ? diagnostics : undefined
 }
 
-function readLine(content: string, label: string): string {
+function readLine(content: string, label: string): string | undefined {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return content.match(new RegExp(`(?:^|\\n)${escaped}：\\s*([^\\n]*)`))?.[1]?.trim() || ''
+  return content.match(new RegExp(`(?:^|\\n)${escaped}：([^\\n]*)`))?.[1]?.trim()
 }
 
 function isFeedbackCategory(value: unknown): value is FeedbackCategory {

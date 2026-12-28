@@ -4,12 +4,12 @@
 
 **把 Markdown 原稿变成可直接粘贴到微信公众号的精排内容。**
 
-本地优先 · 所见即所得 · 9 套组件化主题 · 网页与 CLI 共用渲染核心
+本地优先 · 所见即所得 · 12 套组件化主题 · 网页与 CLI 共用渲染核心
 
 [**在线使用**](https://ansel-poiesis.github.io/markdown-to-wechat/) · [快速开始](#快速开始) · [自动渲染](#自动渲染)
 
 [![quality](https://github.com/Ansel-Poiesis/markdown-to-wechat/actions/workflows/quality.yml/badge.svg)](https://github.com/Ansel-Poiesis/markdown-to-wechat/actions/workflows/quality.yml)
-![version](https://img.shields.io/badge/version-2.1.1-17795f)
+![version](https://img.shields.io/badge/candidate-2.2.0--rc.3-17795f)
 ![Vue](https://img.shields.io/badge/Vue-3.5-42b883?logo=vuedotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178c6?logo=typescript&logoColor=white)
 
@@ -17,7 +17,8 @@
 
 ## 版本状态
 
-- 当前源码版本：`2.1.1`（2026-09-29 源码小版本：全局核验、UI 细节与回归素材；未发布 Release/Pages/安装包）。
+- 本地源码候选为 `2.2.0-rc.3`：全量提供 12 套主题（含[人文、书页与对照](人文排版.md)），并完成 Electron 42 零信任与真实 HTTP CSP 加固、洁净离线包构建、Windows NTFS Junction / TOCTOU 与图像容器安全基线统一，以及 Agent/Render CLI 能力与校样对齐。线上页面及旧客户端保留各自的发布版本。
+- 既有源码线为 `2.1.1`（2026-09-29 源码小版本：全局核验、UI 细节与回归素材；未发布 Release/Pages/安装包）。
 - 正式发布线：`v2.1.0`。Windows x64 安装包与便携包见 [GitHub Release](https://github.com/Ansel-Poiesis/markdown-to-wechat/releases/tag/v2.1.0)。
 - 本版变更与验收边界见 [2.1.0 发布说明](release-notes/2.1.0.md)；历史版本保留在 Release 与 Products 归档中。
 
@@ -34,7 +35,7 @@
 | 能力 | 使用体验 |
 | --- | --- |
 | 三栏工作台 | 原稿、排版设置和输出预览同屏联动，减少来回切换 |
-| 9 套主题 | 秋河、朱简、松烟、月白、青黛、竹青纸本、海棠、薯片纸袋、流金 |
+| 12 套主题 | 秋河、朱简、松烟、月白、青黛、竹青纸本、海棠、薯片纸袋、流金、人文、书页、对照 |
 | 组件化排版 | 封面、目录、章节、引用、列表、表格和结尾可以独立组合 |
 | 微信兼容输出 | 生成内联 HTML，并在复制前检查不支持的标签、属性和 CSS |
 | 本地优先 | 草稿保存在当前浏览器；网页版不携带项目密钥，也不上传文章正文 |
@@ -104,7 +105,7 @@ npm run --silent agent -- validate --request task.json
 npm run --silent agent -- render --request task.json --output-root jobs
 ```
 
-输出目录保留原稿、HTML、兼容性报告和 SHA-256 清单，已有任务不会被覆盖。共享技能 `markdown-renderer-agent` 已安装在本机 `C:\Users\mingc\.agents\skills\markdown-renderer-agent\SKILL.md`；其他机器需按接口合同配置自己的 Agent。网页右上角 Agent 控制台提供任务准备、JSON 预览和长图回看。
+输出目录保留原稿、HTML、图文校样（`review.json`）、兼容性报告和 SHA-256 清单，已有任务不会被覆盖。可按[Agent 接口合同](AGENT_CONTROL.md)配置本地 Agent 技能。网页右上角 Agent 控制台提供任务准备、JSON 预览和长图回看。
 
 imagegen 长图通过 Codex 内置工具生成，浏览器与 CLI 只准备提示词和接回真实图片；可选纸上编辑部、理性网格、墨与留白。目前实生成样稿为纸上编辑部，见 [长图样稿与核验](design/2026-09-27/imagegen.md)。生成图片需核对文字；本项目提供发布前任务包，由后续生产流程按授权接续发布。
 
@@ -149,7 +150,7 @@ MIMO_API_URL=https://api.xiaomimimo.com/v1/chat/completions
 
 网页版不携带项目密钥。用户启动辅助排版后，需要在确认窗口输入自己的 Key；该值只存在于当前页面会话。项目禁止使用 `VITE_*` 保存 secret，因为 Vite 会把它编译进浏览器产物。
 
-`npm run check:secrets` 会扫描源码和网页构建产物中的长格式凭据。
+`npm run check:secrets` 会扫描源码、脚本、根目录 Markdown 文档与构建产物中的长格式凭据、高危私钥头、禁止的客户端密钥变量以及本机个人绝对路径。
 
 </details>
 
@@ -186,13 +187,13 @@ npm run build:electron
 
 `verify` 依次运行 TypeScript、Oxlint、ESLint、Vitest、生产构建和敏感信息扫描。`build:web` 生成 GitHub Pages 使用的 `docs/` 目录。
 
-`npm run audit:dependencies` 单独核查当前依赖公告；浏览器冒烟每次先重建当前源码。无头浏览器 `--window-size` 截图不能替代真实设备视口、交互和公众号后台验收。
+`npm run audit:dependencies` 单独核查当前依赖公告；浏览器冒烟每次先重建当前源码，以本机 Chrome/Edge 的 CDP 设置 CSS viewport 和触摸模拟，覆盖 12 套主题×桌面/手机及边界宽度。需要 Node.js 22+；截图、DOM 和哈希回执写入 `browser-smoke/`。复跑和对比入口见 [2026-11-06 视觉基线](design/2026-11-06/README.md)。浏览器模拟不替代物理手机和公众号后台验收。
 
 渲染器采用公众号常用 Markdown 子集，未声明完整 CommonMark/GFM 兼容。输入最多 2 Mi 字符、50,000 行，单篇最多 10,000 个行内格式标记与 20,000 个结构 token，生成 HTML 最多 4 Mi 字符；超过预算会保留原稿并暂停输出。界面明确显示保存失败，代码内容不会在首次输入时自动改写。压力数据与语法边界见审计报告。
 
 技术栈：Vue 3、TypeScript、Vite、Tailwind CSS v4、CodeMirror 6、Pinia 与 Electron。
 
-网页界面优先使用本机霞鹜文楷，并回退到系统字体栈，不下载 WebFont；公众号输出仍可在设置中选择无衬线、衬线或等宽字体栈。
+网页界面使用系统本地字体栈，不下载远程 WebFont；公众号输出仍可在设置中选择无衬线、衬线或等宽字体栈。
 
 远程图片仍会向其 HTTP(S) 地址发起加载请求。AI 辅助排版只有在用户确认后才发送正文；完整响应与可撤销事务不代表模型改写已经通过语义保真审核。自定义反馈接口须明确返回 JSON `{ "accepted": true }`，FormSubmit 使用其 `success: true` 回执。
 

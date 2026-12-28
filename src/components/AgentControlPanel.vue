@@ -60,19 +60,19 @@ const outputChoices = [
     id: 'wechat' as const,
     icon: 'fileText' as const,
     title: '公众号文章',
-    description: '内联样式 · 外链脚注',
+    description: '内联样式，外链自动转为脚注',
   },
   {
     id: 'html' as const,
     icon: 'monitor' as const,
     title: '独立网页',
-    description: '完整 HTML · 保留链接',
+    description: '完整网页 HTML，保留正文链接',
   },
   {
     id: 'imagegen-long' as const,
     icon: 'image' as const,
     title: 'imagegen 长图',
-    description: '编辑式构图 · 图片交接',
+    description: '编辑式构图，支持图片交付核对',
   },
 ]
 const brief = computed(() => {
@@ -122,6 +122,8 @@ function buildPreview() {
     const request =
       tab.value === 'request' ? parseAgentRequest(requestText.value, 'browser') : prepareRequest()
     const next = renderAgentArticle(request)
+    const blocked = next.rendered.issues.find((issue) => issue.type === 'htmlSafety')
+    if (blocked) throw new Error(`HTML 安全检查未通过。${blocked.text}`)
     result.value = next
     resultRequest.value = request
     requestText.value = JSON.stringify(request, null, 2)
@@ -178,8 +180,7 @@ async function importImage(event: Event) {
       String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
       String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP'
     if (!isPng && !isJpeg && !isWebp) throw new Error('请选择真实的 PNG、JPEG 或 WebP 图片。')
-    // data: images are already permitted by the app CSP. Object URLs are not;
-    // using a bounded data URL keeps local previews compatible with that policy.
+    // Read bounded local image as a data URL so preview state cleans up without leaking URLs.
     candidate = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader()
       reader.onload = () =>
@@ -197,7 +198,7 @@ async function importImage(event: Event) {
     if (revision !== imageRevision) return
     imageUrl.value = candidate
     imageName.value = file.name
-    imageDetails.value = `${image.naturalWidth} × ${image.naturalHeight} · ${(file.size / 1024 / 1024).toFixed(1)} MB`
+    imageDetails.value = `${image.naturalWidth} × ${image.naturalHeight}，${(file.size / 1024 / 1024).toFixed(1)} MB`
     notice.value = '图片仅在本页预览。请核对原文，再由 Agent 回填对应任务。'
   } catch (caught) {
     error.value = caught instanceof Error ? caught.message : '图片无法解码。'
@@ -224,10 +225,7 @@ onBeforeUnmount(() => {
         tabindex="-1"
       >
         <header class="agent-heading">
-          <div>
-            <p class="agent-eyebrow">从原稿到交付</p>
-            <h2 id="agent-title">Agent 工作台</h2>
-          </div>
+          <h2 id="agent-title">Agent 工作台</h2>
           <button
             type="button"
             class="neu-icon-button"
@@ -241,9 +239,15 @@ onBeforeUnmount(() => {
           选好形态，把原稿和排版意图交给 Agent。生成产物后，再进入发布流程。
         </p>
         <nav class="agent-tabs" aria-label="Agent 工作区">
-          <button :aria-pressed="tab === 'prepare'" @click="tab = 'prepare'">准备交接</button>
-          <button :aria-pressed="tab === 'request'" @click="tab = 'request'">任务 JSON</button>
-          <button :aria-pressed="tab === 'image'" @click="tab = 'image'">长图回看</button>
+          <button type="button" :aria-pressed="tab === 'prepare'" @click="tab = 'prepare'">
+            准备交接
+          </button>
+          <button type="button" :aria-pressed="tab === 'request'" @click="tab = 'request'">
+            任务 JSON
+          </button>
+          <button type="button" :aria-pressed="tab === 'image'" @click="tab = 'image'">
+            长图回看
+          </button>
         </nav>
         <div class="agent-body">
           <template v-if="tab === 'prepare'">
@@ -309,10 +313,10 @@ onBeforeUnmount(() => {
             <textarea
               id="agent-request"
               v-model="requestText"
-              @input="invalidatePreview"
               class="neu-field agent-json"
               spellcheck="false"
               placeholder="粘贴 Agent 任务 JSON，或在准备交接中生成预览。"
+              @input="invalidatePreview"
             />
             <p class="agent-hint">
               网页任务使用 markdown 正文；inputPath 由本地 CLI 处理。验证和预览不会覆盖当前草稿。
@@ -334,7 +338,7 @@ onBeforeUnmount(() => {
             /></label>
             <figure v-if="imageUrl" class="agent-image">
               <img :src="imageUrl" :alt="imageName" />
-              <figcaption>{{ imageName }}<br />{{ imageDetails }} · 待核对文字</figcaption>
+              <figcaption>{{ imageName }}<br />{{ imageDetails }}（待核对文字）</figcaption>
             </figure>
             <div class="agent-note">
               <strong>保留两份产物</strong>
@@ -370,16 +374,18 @@ onBeforeUnmount(() => {
             />
             <div class="agent-actions">
               <button
+                type="button"
                 class="neu-button"
                 @click="downloadText(`${resultRequest.taskId}.html`, result.document, 'text/html')"
               >
                 下载 HTML
               </button>
-              <button class="neu-button" @click="emit('apply', resultRequest)">
+              <button type="button" class="neu-button" @click="emit('apply', resultRequest)">
                 作为新草稿打开
               </button>
               <button
                 v-if="brief"
+                type="button"
                 class="neu-button"
                 @click="
                   downloadText(`${resultRequest.taskId}.imagegen.txt`, brief.prompt, 'text/plain')
@@ -394,14 +400,13 @@ onBeforeUnmount(() => {
           </section>
           <details class="agent-note">
             <summary>Agent 如何接入</summary>
-            <p>使用 <code>markdown-renderer-agent</code> skill，或在源码目录运行：</p>
+            <p>在源码目录运行命令行接口，即可完成能力发现与批量渲染：</p>
             <pre>
 npm run agent -- discover
 npm run agent -- render --request task.json --output-root jobs</pre
             >
             <p>
-              每个任务保留原稿、产物与 manifest。图片任务等待生成图回填；后续交给蚁小二 validate →
-              dry-run → 发布。
+              每个任务均会保留原稿、产物与 manifest 清单；长图任务可在回填生成图后进入后续发布流程。
             </p>
           </details>
         </div>
@@ -427,8 +432,8 @@ npm run agent -- render --request task.json --output-root jobs</pre
   flex-direction: column;
   background: var(--color-surface);
   color: var(--color-text);
-  box-shadow: -12px 0 42px rgb(0 0 0 / 0.12);
-  padding: 28px;
+  box-shadow: -12px 0 42px rgb(0 0 0 / 0.14);
+  padding: 26px;
   overflow: hidden;
 }
 .agent-heading,
@@ -438,82 +443,89 @@ npm run agent -- render --request task.json --output-root jobs</pre
   justify-content: space-between;
   gap: 16px;
 }
-.agent-eyebrow {
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  color: var(--color-text-tertiary);
-  margin-bottom: 7px;
-}
 .agent-heading h2 {
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 650;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 .agent-intro {
-  font-size: 13px;
-  line-height: 1.85;
+  font-size: 14px;
+  line-height: 1.75;
   color: var(--color-text-secondary);
-  margin: 16px 0 22px;
+  margin: 14px 0 20px;
   max-width: 42em;
 }
 .agent-tabs {
   display: flex;
   gap: 6px;
   padding: 5px;
-  border-radius: 13px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg);
   box-shadow: var(--shadow-inset-soft);
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 .agent-tabs button {
   flex: 1;
-  border-radius: 9px;
-  padding: 10px 4px;
+  min-height: 36px;
+  border-radius: 8px;
+  padding: 8px 6px;
   font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
   color: var(--color-text-secondary);
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
 }
 .agent-tabs button[aria-pressed='true'] {
   background: var(--color-surface);
   box-shadow: var(--shadow-control);
   color: var(--color-text);
-  font-weight: 600;
+  font-weight: 650;
 }
 .agent-body {
   min-height: 0;
   overflow: auto;
   padding: 3px 5px 24px;
-  scrollbar-gutter: stable;
 }
 .agent-label,
 .agent-output legend {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  margin-bottom: 9px;
+  margin-bottom: 8px;
   color: var(--color-text-secondary);
 }
 .neu-field {
   width: 100%;
   min-height: 42px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .agent-output {
   border: 0;
-  margin-top: 24px;
+  margin-top: 22px;
   display: grid;
-  gap: 9px;
+  gap: 10px;
 }
 .agent-output-option {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 16px;
-  border-radius: 13px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
   cursor: pointer;
   box-shadow: var(--shadow-control);
-  margin-top: 4px;
+  margin-top: 2px;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
 }
 .agent-output-option.is-selected {
-  box-shadow: var(--shadow-inset);
+  border-color: var(--color-accent);
+  background: var(--color-surface-pressed);
+  box-shadow: var(--shadow-inset-soft);
   color: var(--color-accent);
 }
 .agent-output-option input {
@@ -526,27 +538,27 @@ npm run agent -- render --request task.json --output-root jobs</pre
 }
 .agent-output-option small {
   display: block;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 400;
-  color: var(--color-text-tertiary);
-  margin-top: 5px;
+  color: var(--color-text-secondary);
+  margin-top: 4px;
 }
 .agent-fields {
   display: flex;
   gap: 16px;
-  margin-top: 24px;
+  margin-top: 22px;
 }
 .agent-fields label {
   flex: 1;
   min-width: 0;
 }
 .agent-fields select {
-  margin-top: 9px;
+  margin-top: 8px;
 }
 .agent-hint {
-  font-size: 12px;
-  line-height: 1.8;
-  color: var(--color-text-tertiary);
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--color-text-secondary);
   margin: 14px 0;
 }
 .agent-actions {
@@ -560,13 +572,13 @@ npm run agent -- render --request task.json --output-root jobs</pre
   align-items: center;
   gap: 7px;
   min-height: 40px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .agent-json {
-  min-height: 300px;
+  min-height: 280px;
   resize: vertical;
   font:
-    12px/1.7 Consolas,
+    13px/1.65 Consolas,
     monospace;
   white-space: pre;
   overflow: auto;
@@ -578,7 +590,7 @@ npm run agent -- render --request task.json --output-root jobs</pre
   justify-content: center;
   align-items: center;
   min-height: 38px;
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
 }
 .agent-file-button input {
@@ -595,18 +607,20 @@ npm run agent -- render --request task.json --output-root jobs</pre
 .agent-message {
   padding: 12px 14px;
   background: var(--color-surface-hover);
-  border-radius: 10px;
-  font-size: 12px;
-  line-height: 1.8;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.7;
   overflow-wrap: anywhere;
 }
 .agent-message.is-error {
   color: var(--color-danger);
-  border: 1px solid var(--color-danger);
+  border-color: var(--color-danger);
+  background: var(--color-danger-bg);
 }
 .agent-result {
-  margin-top: 28px;
-  padding-top: 22px;
+  margin-top: 26px;
+  padding-top: 20px;
   border-top: 1px solid var(--color-border);
 }
 .agent-result h3 {
@@ -614,53 +628,56 @@ npm run agent -- render --request task.json --output-root jobs</pre
   font-weight: 600;
 }
 .agent-state {
-  font-size: 11px;
-  color: var(--color-text-tertiary);
+  font-size: 13px;
+  color: var(--color-text-secondary);
 }
 .agent-result iframe {
   display: block;
   width: 100%;
   height: 440px;
-  margin-top: 16px;
+  margin-top: 14px;
   background: #fff;
   border: 1px solid var(--color-border);
-  border-radius: 12px;
+  border-radius: 10px;
 }
 .agent-note {
-  margin-top: 24px;
-  font-size: 12px;
-  line-height: 1.85;
+  margin-top: 22px;
+  font-size: 13px;
+  line-height: 1.75;
   color: var(--color-text-secondary);
 }
 .agent-note summary {
   cursor: pointer;
   font-weight: 600;
+  color: var(--color-text);
 }
 .agent-note p {
   margin: 10px 0;
 }
 .agent-note pre {
   font:
-    11px/1.8 Consolas,
+    13px/1.7 Consolas,
     monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   padding: 14px;
-  border-radius: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-editor);
   box-shadow: var(--shadow-inset-soft);
 }
 .agent-image-intro {
-  padding: 20px 0;
+  padding: 18px 0;
   color: var(--color-text-secondary);
 }
 .agent-image-intro h3 {
-  font-size: 21px;
+  font-size: 20px;
   color: var(--color-text);
-  margin: 14px 0 10px;
+  margin: 12px 0 8px;
 }
 .agent-image-intro p {
-  font-size: 13px;
-  line-height: 1.9;
+  font-size: 14px;
+  line-height: 1.8;
   max-width: 34em;
 }
 .agent-image-upload {
@@ -668,26 +685,26 @@ npm run agent -- render --request task.json --output-root jobs</pre
   min-height: 46px;
 }
 .agent-image {
-  margin-top: 20px;
+  margin-top: 18px;
 }
 .agent-image img {
   width: 100%;
   height: auto;
-  border-radius: 10px;
+  border-radius: 8px;
 }
 .agent-image figcaption {
-  font-size: 11px;
-  line-height: 1.8;
-  color: var(--color-text-tertiary);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--color-text-secondary);
   margin-top: 10px;
   overflow-wrap: anywhere;
 }
 @media (max-width: 600px) {
   .agent-panel {
-    padding: 22px 16px;
+    padding: 20px 16px;
   }
   .agent-heading h2 {
-    font-size: 23px;
+    font-size: 22px;
   }
   .agent-result iframe {
     height: 360px;
@@ -696,7 +713,7 @@ npm run agent -- render --request task.json --output-root jobs</pre
     gap: 12px;
   }
   .agent-intro {
-    margin: 14px 0 16px;
+    margin: 12px 0 16px;
   }
 }
 </style>

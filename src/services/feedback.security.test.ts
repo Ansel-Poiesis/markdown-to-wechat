@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildFeedbackMailto, submitFeedback, type FeedbackPayload } from './feedback'
+import {
+  buildFeedbackMailto,
+  FEEDBACK_SUBMIT_COOLDOWN_MS,
+  MAX_FEEDBACK_RESPONSE_BYTES,
+  resetFeedbackCooldown,
+  submitFeedback,
+  type FeedbackPayload,
+} from './feedback'
 
 const payload: FeedbackPayload = {
   feedbackId: 'FB-20260927-ABC123',
@@ -20,6 +27,7 @@ const payload: FeedbackPayload = {
 
 describe('Feedback privacy/acknowledgement red team (mock network)', () => {
   beforeEach(() => {
+    resetFeedbackCooldown()
     vi.stubGlobal('window', {
       location: { href: 'https://example.com/' },
       setTimeout,
@@ -30,6 +38,7 @@ describe('Feedback privacy/acknowledgement red team (mock network)', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
+    vi.useRealTimers()
   })
 
   it('removes query and fragment secrets from diagnostics in email drafts', () => {
@@ -61,5 +70,35 @@ describe('Feedback privacy/acknowledgement red team (mock network)', () => {
     vi.stubGlobal('fetch', fetch)
     await expect(submitFeedback(payload)).rejects.toThrow()
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('bounds HTTPS feedback responses to 64 KB and cancels oversized streams', async () => {
+    const cancel = vi.fn()
+    const oversizedBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(MAX_FEEDBACK_RESPONSE_BYTES + 1024).fill(0x20))
+      },
+      cancel,
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(oversizedBody, { status: 200 })),
+    )
+    await expect(submitFeedback(payload)).rejects.toThrow('响应过大')
+    expect(cancel).toHaveBeenCalled()
+  })
+
+  it('enforces a 5-second cooldown between feedback submissions', async () => {
+    vi.useFakeTimers()
+    const fetch = vi.fn(async () => new Response('{"accepted":true}'))
+    vi.stubGlobal('fetch', fetch)
+
+    await expect(submitFeedback(payload)).resolves.toBe('endpoint')
+    await expect(submitFeedback(payload)).rejects.toThrow('提交过于频繁')
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(FEEDBACK_SUBMIT_COOLDOWN_MS)
+    await expect(submitFeedback(payload)).resolves.toBe('endpoint')
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 })

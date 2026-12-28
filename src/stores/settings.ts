@@ -3,6 +3,11 @@ import { defineStore } from 'pinia'
 import { useStorage } from '@vueuse/core'
 import { MAGAZINE_DEFAULTS } from '@/config/themes'
 import { isFontFamilyKey } from '@/config/typography'
+import {
+  STYLE_PRESETS,
+  type StylePresetDefinition,
+  type StylePresetKey,
+} from '@/config/themePresets'
 import type {
   BoldMode,
   FontFamilyKey,
@@ -11,7 +16,6 @@ import type {
   QuoteMode2,
   H1Mode,
   UnderlineMode,
-  DesignThemeKey,
   CoverVariant,
   SectionVariant,
   QuoteVariant,
@@ -72,9 +76,61 @@ const COMPONENT_TOC_KEY = 'wechat-md-component-toc'
 const COMPONENT_END_MARK_KEY = 'wechat-md-component-end-mark'
 const COMPONENT_END_MARK_TEXT_KEY = 'wechat-md-component-end-mark-text'
 
-const VALID_PARAGRAPH_SPACINGS = [0.5, 1, 1.5, 2, 2.5]
+const VALID_PARAGRAPH_SPACINGS = [0.5, 1, 1.25, 1.5, 2, 2.5]
 const VALID_TEXT_INDENTS = [0, 1, 2, 3, 4]
-const VALID_LETTER_SPACINGS = ['', '0.6px', '1.2px', '2px', '4px']
+const VALID_LETTER_SPACINGS = ['', '0.6px', '0.8px', '1px', '1.2px', '2px', '4px']
+const VALID_UNDERLINE_MODES: readonly UnderlineMode[] = [
+  'solid',
+  'dashed',
+  'wavy',
+  'double',
+  'marker',
+]
+const VALID_BOLD_MODES: readonly BoldMode[] = ['default', 'color', 'marker', 'underline']
+const VALID_H1_MODES: readonly H1Mode[] = [
+  'underline',
+  'center',
+  'panel',
+  'plain',
+  'marker',
+  'dash',
+]
+const VALID_HEADING_MODES: readonly HeadingMode[] = ['bar', 'chip', 'plain', 'marker', 'dash']
+const VALID_QUOTE_MODES: readonly QuoteMode[] = ['bar', 'panel', 'soft', 'outline', 'note']
+const VALID_QUOTE_MODE2S: readonly QuoteMode2[] = ['bar', 'panel', 'fade']
+const VALID_STYLE_PRESETS: readonly StylePresetKey[] = STYLE_PRESETS.map((item) => item.key)
+const VALID_COVER_VARIANTS: readonly (CoverVariant | '')[] = [
+  '',
+  'editorial',
+  'cinnabar',
+  'minimal',
+  'index',
+  'botanical',
+  'paper',
+  'soft',
+  'ticket',
+  'guide',
+]
+const VALID_SECTION_VARIANTS: readonly (SectionVariant | '')[] = [
+  '',
+  'numbered',
+  'rule',
+  'label',
+  'marker',
+  'stamp',
+]
+const VALID_QUOTE_VARIANTS: readonly (QuoteVariant | '')[] = [
+  '',
+  'pull',
+  'panel',
+  'bar',
+  'note',
+  'outline',
+]
+const VALID_LIST_VARIANTS: readonly (ListVariant | '')[] = ['', 'plain', 'cards', 'steps', 'ledger']
+const VALID_TABLE_VARIANTS: readonly (TableVariant | '')[] = ['', 'grid', 'striped', 'ledger']
+const VALID_TOC_MODES: readonly TocMode[] = ['theme', 'show', 'hide']
+const VALID_END_MARK_MODES: readonly EndMarkMode[] = ['theme', 'show', 'hide']
 
 export type ColorPresetKind = 'text' | 'accent' | 'background'
 
@@ -93,389 +149,7 @@ export const DEFAULT_COLOR_PRESETS: Record<ColorPresetKind, string[]> = {
   ],
 }
 
-export type StylePresetKey = DesignThemeKey
-
-export const STYLE_PRESETS: Array<{
-  key: StylePresetKey
-  label: string
-  description: string
-  color: string
-  settings: {
-    fontFamilyKey: FontFamilyKey
-    lineHeight: number
-    pageMargin: number
-    textColor: string
-    mutedColor: string
-    borderColor: string
-    bgSoftColor: string
-    quoteBgColor: string
-    accentColor: string
-    h1Mode: H1Mode
-    h2Mode: HeadingMode
-    h3Mode: HeadingMode
-    h4Mode: HeadingMode
-    quoteMode: QuoteMode
-    quoteMode2: QuoteMode2
-    textIndent: number
-    textJustify: boolean
-    h1Color: string
-    h2Color: string
-    h3Color: string
-    h4Color: string
-    headingAccent: string
-    quoteAccent: string
-    letterSpacing: string
-    paragraphSpacing: number
-    boldColor: string
-    boldMode: BoldMode
-    underlineColor: string
-    underlineMode: UnderlineMode
-    canvasColor: string
-  }
-}> = [
-  {
-    key: 'qiuhe',
-    label: '秋河',
-    description: '温润锈红与河青，留白舒展，适合叙事随笔和慢节奏长文。',
-    color: '#a94f32',
-    settings: {
-      fontFamilyKey: 'serif',
-      lineHeight: 1.9,
-      pageMargin: 20,
-      textColor: '#28241f',
-      mutedColor: '#746b60',
-      borderColor: '#e6ded3',
-      bgSoftColor: '#f3eee7',
-      quoteBgColor: '#f0e9df',
-      accentColor: '#a94f32',
-      h1Mode: 'plain',
-      h2Mode: 'plain',
-      h3Mode: 'plain',
-      h4Mode: 'plain',
-      quoteMode: 'soft',
-      quoteMode2: 'fade',
-      textIndent: 0,
-      textJustify: false,
-      h1Color: '#28241f',
-      h2Color: '#28241f',
-      h3Color: '#2f6258',
-      h4Color: '#746b60',
-      headingAccent: '#a94f32',
-      quoteAccent: '#2f6258',
-      letterSpacing: '',
-      paragraphSpacing: 1.5,
-      boldColor: '#a94f32',
-      boldMode: 'default',
-      underlineColor: '#2f6258',
-      underlineMode: 'solid',
-      canvasColor: '#fffdf9',
-    },
-  },
-  {
-    key: 'zhujian',
-    label: '朱简',
-    description: '朱砂题眼与灰墨正文，层级利落，适合心理、人文和关系议题。',
-    color: '#9d2f2f',
-    settings: {
-      fontFamilyKey: 'sans',
-      lineHeight: 1.85,
-      pageMargin: 20,
-      textColor: '#292729',
-      mutedColor: '#777174',
-      borderColor: '#e7e1df',
-      bgSoftColor: '#f7f3f2',
-      quoteBgColor: '#fbf4f1',
-      accentColor: '#9d2f2f',
-      h1Mode: 'plain',
-      h2Mode: 'plain',
-      h3Mode: 'plain',
-      h4Mode: 'plain',
-      quoteMode: 'panel',
-      quoteMode2: 'fade',
-      textIndent: 0,
-      textJustify: false,
-      h1Color: '#292729',
-      h2Color: '#7d3034',
-      h3Color: '#292729',
-      h4Color: '#777174',
-      headingAccent: '#9d2f2f',
-      quoteAccent: '#6f3f46',
-      letterSpacing: '',
-      paragraphSpacing: 1.5,
-      boldColor: '#7d3034',
-      boldMode: 'color',
-      underlineColor: '#9d2f2f',
-      underlineMode: 'solid',
-      canvasColor: '#ffffff',
-    },
-  },
-  {
-    key: 'songyan',
-    label: '松烟',
-    description: '炭黑骨架与灰绿层次，克制清醒，适合观点文章和分析报告。',
-    color: '#33443d',
-    settings: {
-      fontFamilyKey: 'sans',
-      lineHeight: 1.75,
-      pageMargin: 20,
-      textColor: '#161a19',
-      mutedColor: '#646b68',
-      borderColor: '#d9dedb',
-      bgSoftColor: '#eef1ef',
-      quoteBgColor: '#edf0ee',
-      accentColor: '#33443d',
-      h1Mode: 'plain',
-      h2Mode: 'plain',
-      h3Mode: 'plain',
-      h4Mode: 'plain',
-      quoteMode: 'bar',
-      quoteMode2: 'bar',
-      textIndent: 0,
-      textJustify: false,
-      h1Color: '#161a19',
-      h2Color: '#161a19',
-      h3Color: '#33443d',
-      h4Color: '#646b68',
-      headingAccent: '#33443d',
-      quoteAccent: '#52635c',
-      letterSpacing: '',
-      paragraphSpacing: 1,
-      boldColor: '#161a19',
-      boldMode: 'color',
-      underlineColor: '#33443d',
-      underlineMode: 'solid',
-      canvasColor: '#fdfefd',
-    },
-  },
-  {
-    key: 'yuebai',
-    label: '月白',
-    description: '月白纸面与青灰索引，信息清晰，适合解释文章和知识密集稿件。',
-    color: '#416d78',
-    settings: {
-      fontFamilyKey: 'sans',
-      lineHeight: 1.8,
-      pageMargin: 20,
-      textColor: '#1d2930',
-      mutedColor: '#657681',
-      borderColor: '#d6e1e5',
-      bgSoftColor: '#eef4f5',
-      quoteBgColor: '#edf5f7',
-      accentColor: '#416d78',
-      h1Mode: 'plain',
-      h2Mode: 'plain',
-      h3Mode: 'plain',
-      h4Mode: 'plain',
-      quoteMode: 'outline',
-      quoteMode2: 'panel',
-      textIndent: 0,
-      textJustify: false,
-      h1Color: '#1d2930',
-      h2Color: '#284e59',
-      h3Color: '#284e59',
-      h4Color: '#657681',
-      headingAccent: '#416d78',
-      quoteAccent: '#416d78',
-      letterSpacing: '',
-      paragraphSpacing: 1,
-      boldColor: '#284e59',
-      boldMode: 'color',
-      underlineColor: '#416d78',
-      underlineMode: 'solid',
-      canvasColor: '#fbfdfd',
-    },
-  },
-  {
-    key: 'qingdai',
-    label: '青黛',
-    description: '青黛主笔与陶红点睛，轻盈自然，适合生活观察和说明文章。',
-    color: '#2d6a58',
-    settings: {
-      fontFamilyKey: 'sans',
-      lineHeight: 1.9,
-      pageMargin: 20,
-      textColor: '#1c2b27',
-      mutedColor: '#65736d',
-      borderColor: '#d6e1dc',
-      bgSoftColor: '#edf4ef',
-      quoteBgColor: '#eaf2ed',
-      accentColor: '#2d6a58',
-      h1Mode: 'plain',
-      h2Mode: 'plain',
-      h3Mode: 'plain',
-      h4Mode: 'plain',
-      quoteMode: 'note',
-      quoteMode2: 'fade',
-      textIndent: 0,
-      textJustify: false,
-      h1Color: '#1c2b27',
-      h2Color: '#1c2b27',
-      h3Color: '#365b4f',
-      h4Color: '#65736d',
-      headingAccent: '#2d6a58',
-      quoteAccent: '#9a563d',
-      letterSpacing: '',
-      paragraphSpacing: 1.5,
-      boldColor: '#2d6a58',
-      boldMode: 'marker',
-      underlineColor: '#9a563d',
-      underlineMode: 'dashed',
-      canvasColor: '#fbfdfb',
-    },
-  },
-  {
-    key: 'zhuzhi',
-    label: '竹青纸本',
-    description: '竹青定锚与胭脂钤印，纸本气息浓，适合研究札记和沉静长文。',
-    color: '#56734f',
-    settings: {
-      fontFamilyKey: 'serif',
-      lineHeight: 2,
-      pageMargin: 20,
-      textColor: '#202823',
-      mutedColor: '#657067',
-      borderColor: '#d7ddd6',
-      bgSoftColor: '#f0f3ed',
-      quoteBgColor: '#edf2eb',
-      accentColor: '#56734f',
-      h1Mode: 'center',
-      h2Mode: 'plain',
-      h3Mode: 'plain',
-      h4Mode: 'plain',
-      quoteMode: 'soft',
-      quoteMode2: 'fade',
-      textIndent: 0,
-      textJustify: false,
-      h1Color: '#202823',
-      h2Color: '#295c4c',
-      h3Color: '#3f6258',
-      h4Color: '#657067',
-      headingAccent: '#295c4c',
-      quoteAccent: '#a14d3e',
-      letterSpacing: '',
-      paragraphSpacing: 1.5,
-      boldColor: '#295c4c',
-      boldMode: 'color',
-      underlineColor: '#a14d3e',
-      underlineMode: 'solid',
-      canvasColor: '#fffdf8',
-    },
-  },
-  {
-    key: 'haitang',
-    label: '海棠',
-    description: '海棠胭脂与灰粉留白，柔和细腻，适合人物、审美和情绪表达。',
-    color: '#a5405b',
-    settings: {
-      fontFamilyKey: 'sans',
-      lineHeight: 1.9,
-      pageMargin: 20,
-      textColor: '#36272d',
-      mutedColor: '#806e75',
-      borderColor: '#eadde1',
-      bgSoftColor: '#f8f0f2',
-      quoteBgColor: '#f6edef',
-      accentColor: '#a5405b',
-      h1Mode: 'plain',
-      h2Mode: 'plain',
-      h3Mode: 'plain',
-      h4Mode: 'plain',
-      quoteMode: 'soft',
-      quoteMode2: 'fade',
-      textIndent: 0,
-      textJustify: false,
-      h1Color: '#36272d',
-      h2Color: '#7b3047',
-      h3Color: '#5f3b46',
-      h4Color: '#806e75',
-      headingAccent: '#a5405b',
-      quoteAccent: '#a5405b',
-      letterSpacing: '',
-      paragraphSpacing: 1.5,
-      boldColor: '#7b3047',
-      boldMode: 'color',
-      underlineColor: '#a5405b',
-      underlineMode: 'solid',
-      canvasColor: '#fffdfd',
-    },
-  },
-  {
-    key: 'shupian',
-    label: '薯片纸袋',
-    description: '纸袋橙与茶青题眼，松弛有锋芒，适合文化观察和评论文章。',
-    color: '#b76524',
-    settings: {
-      fontFamilyKey: 'sans',
-      lineHeight: 1.8,
-      pageMargin: 20,
-      textColor: '#25251f',
-      mutedColor: '#706e62',
-      borderColor: '#ded9ca',
-      bgSoftColor: '#f4f0e3',
-      quoteBgColor: '#f8f1df',
-      accentColor: '#b76524',
-      h1Mode: 'plain',
-      h2Mode: 'plain',
-      h3Mode: 'plain',
-      h4Mode: 'plain',
-      quoteMode: 'bar',
-      quoteMode2: 'fade',
-      textIndent: 0,
-      textJustify: false,
-      h1Color: '#25251f',
-      h2Color: '#2d675c',
-      h3Color: '#25251f',
-      h4Color: '#706e62',
-      headingAccent: '#2d675c',
-      quoteAccent: '#b76524',
-      letterSpacing: '',
-      paragraphSpacing: 1,
-      boldColor: '#2d675c',
-      boldMode: 'color',
-      underlineColor: '#c8952f',
-      underlineMode: 'solid',
-      canvasColor: '#fffdf7',
-    },
-  },
-  {
-    key: 'liujin',
-    label: '流金',
-    description: '古金强调与深褐收束，重点醒目，适合教程、清单和轻商业内容。',
-    color: '#936b1f',
-    settings: {
-      fontFamilyKey: 'sans',
-      lineHeight: 1.8,
-      pageMargin: 20,
-      textColor: '#2c291f',
-      mutedColor: '#756e5d',
-      borderColor: '#e2dccb',
-      bgSoftColor: '#f6f2e6',
-      quoteBgColor: '#f7eed8',
-      accentColor: '#936b1f',
-      h1Mode: 'plain',
-      h2Mode: 'plain',
-      h3Mode: 'plain',
-      h4Mode: 'plain',
-      quoteMode: 'note',
-      quoteMode2: 'panel',
-      textIndent: 0,
-      textJustify: false,
-      h1Color: '#2c291f',
-      h2Color: '#5b4b2c',
-      h3Color: '#6b5423',
-      h4Color: '#756e5d',
-      headingAccent: '#936b1f',
-      quoteAccent: '#936b1f',
-      letterSpacing: '',
-      paragraphSpacing: 1,
-      boldColor: '#6b5423',
-      boldMode: 'color',
-      underlineColor: '#936b1f',
-      underlineMode: 'solid',
-      canvasColor: '#fffdf8',
-    },
-  },
-]
+export { STYLE_PRESETS, type StylePresetDefinition, type StylePresetKey }
 
 export const useSettingsStore = defineStore('settings', () => {
   const previewZoom = useStorage(PREVIEW_ZOOM_KEY, '1.25')
@@ -533,7 +207,21 @@ export const useSettingsStore = defineStore('settings', () => {
     MAGAZINE_DEFAULTS.underlineMode,
   )
   const canvasColor = useStorage(CANVAS_COLOR_KEY, MAGAZINE_DEFAULTS.canvasColor)
-  const colorHistory = useStorage<string[]>(CUSTOM_COLOR_HISTORY_KEY, [])
+  const colorHistory = useStorage<string[]>(CUSTOM_COLOR_HISTORY_KEY, [], undefined, {
+    serializer: {
+      read(raw) {
+        try {
+          const history: unknown = JSON.parse(raw)
+          return Array.isArray(history)
+            ? history.map(normalizeHexColor).filter(Boolean).slice(0, 6)
+            : []
+        } catch {
+          return []
+        }
+      },
+      write: JSON.stringify,
+    },
+  })
   const activeStylePreset = useStorage<StylePresetKey | ''>(STYLE_PRESET_KEY, 'qiuhe')
   const componentCover = useStorage<CoverVariant | ''>(COMPONENT_COVER_KEY, '')
   const componentSection = useStorage<SectionVariant | ''>(COMPONENT_SECTION_KEY, '')
@@ -547,9 +235,83 @@ export const useSettingsStore = defineStore('settings', () => {
   const colorPresets = useStorage<Record<ColorPresetKind, string[]>>(
     COLOR_PRESETS_KEY,
     DEFAULT_COLOR_PRESETS,
+    undefined,
+    {
+      serializer: {
+        read(raw) {
+          try {
+            const saved = JSON.parse(raw) as Partial<Record<ColorPresetKind, unknown>> | null
+            return {
+              text: normalizePresetList(saved?.text, DEFAULT_COLOR_PRESETS.text),
+              accent: normalizePresetList(saved?.accent, DEFAULT_COLOR_PRESETS.accent),
+              background: normalizePresetList(saved?.background, DEFAULT_COLOR_PRESETS.background),
+            }
+          } catch {
+            return cloneDefaultColorPresets()
+          }
+        },
+        write: JSON.stringify,
+      },
+    },
   )
 
-  if (!activeStylePreset.value) activeStylePreset.value = 'qiuhe'
+  activeStylePreset.value = validOptionOrFallback(
+    activeStylePreset.value,
+    VALID_STYLE_PRESETS,
+    'qiuhe',
+  )
+  underlineMode.value = validOptionOrFallback(
+    underlineMode.value,
+    VALID_UNDERLINE_MODES,
+    MAGAZINE_DEFAULTS.underlineMode,
+  )
+  boldMode.value = validOptionOrFallback(
+    boldMode.value,
+    VALID_BOLD_MODES,
+    MAGAZINE_DEFAULTS.boldMode,
+  )
+  h1Mode.value = validOptionOrFallback(h1Mode.value, VALID_H1_MODES, MAGAZINE_DEFAULTS.h1Mode)
+  headingMode.value = validOptionOrFallback(
+    headingMode.value,
+    VALID_HEADING_MODES,
+    MAGAZINE_DEFAULTS.headingMode,
+  )
+  h2Mode.value = validOptionOrFallback(h2Mode.value, VALID_HEADING_MODES, MAGAZINE_DEFAULTS.h2Mode)
+  h3Mode.value = validOptionOrFallback(h3Mode.value, VALID_HEADING_MODES, MAGAZINE_DEFAULTS.h3Mode)
+  h4Mode.value = validOptionOrFallback(h4Mode.value, VALID_HEADING_MODES, MAGAZINE_DEFAULTS.h4Mode)
+  quoteMode.value = validOptionOrFallback(
+    quoteMode.value,
+    VALID_QUOTE_MODES,
+    MAGAZINE_DEFAULTS.quoteMode,
+  )
+  quoteMode2.value = validOptionOrFallback(
+    quoteMode2.value,
+    VALID_QUOTE_MODE2S,
+    MAGAZINE_DEFAULTS.quoteMode2,
+  )
+  componentCover.value = validOptionOrFallback(componentCover.value, VALID_COVER_VARIANTS, '')
+  componentSection.value = validOptionOrFallback(componentSection.value, VALID_SECTION_VARIANTS, '')
+  componentQuote.value = validOptionOrFallback(componentQuote.value, VALID_QUOTE_VARIANTS, '')
+  componentUnorderedList.value = validOptionOrFallback(
+    componentUnorderedList.value,
+    VALID_LIST_VARIANTS,
+    '',
+  )
+  componentOrderedList.value = validOptionOrFallback(
+    componentOrderedList.value,
+    VALID_LIST_VARIANTS,
+    '',
+  )
+  componentTable.value = validOptionOrFallback(componentTable.value, VALID_TABLE_VARIANTS, '')
+  componentTocMode.value = validOptionOrFallback(componentTocMode.value, VALID_TOC_MODES, 'theme')
+  componentEndMarkMode.value = validOptionOrFallback(
+    componentEndMarkMode.value,
+    VALID_END_MARK_MODES,
+    'theme',
+  )
+  if (typeof componentEndMarkText.value !== 'string') {
+    componentEndMarkText.value = ''
+  }
 
   // Older builds exposed a WebFont that cannot survive WeChat paste output.
   if (!isFontFamilyKey(fontFamilyKey.value)) {
@@ -600,14 +362,6 @@ export const useSettingsStore = defineStore('settings', () => {
     MAGAZINE_DEFAULTS.underlineColor,
   )
   canvasColor.value = validHexColorOrFallback(canvasColor.value, MAGAZINE_DEFAULTS.canvasColor)
-  colorPresets.value = {
-    text: normalizePresetList(colorPresets.value.text, DEFAULT_COLOR_PRESETS.text),
-    accent: normalizePresetList(colorPresets.value.accent, DEFAULT_COLOR_PRESETS.accent),
-    background: normalizePresetList(
-      colorPresets.value.background,
-      DEFAULT_COLOR_PRESETS.background,
-    ),
-  }
 
   const previewZoomComputed = computed({
     get: () => previewZoom.value,
@@ -640,7 +394,14 @@ export const useSettingsStore = defineStore('settings', () => {
   const applyStylePreset = (key: StylePresetKey) => {
     const preset = STYLE_PRESETS.find((item) => item.key === key)
     if (!preset) return
+    const previousPreset = STYLE_PRESETS.find((item) => item.key === activeStylePreset.value)
+    const previousDefaultSize = previousPreset?.settings.fontSize ?? MAGAZINE_DEFAULTS.fontSize
     const next = preset.settings
+    if (next.fontSize !== undefined) {
+      fontSize.value = next.fontSize
+    } else if (fontSize.value === previousDefaultSize) {
+      fontSize.value = MAGAZINE_DEFAULTS.fontSize
+    }
     fontFamilyKey.value = next.fontFamilyKey
     lineHeight.value = next.lineHeight
     pageMargin.value = next.pageMargin
@@ -751,18 +512,35 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 })
 
-function normalizeHexColor(color: string) {
+function normalizeHexColor(color: unknown) {
+  if (typeof color !== 'string') return ''
   const normalized = color.trim().toLowerCase()
   return /^#[0-9a-f]{6}$/.test(normalized) ? normalized : ''
 }
 
 function validHexColorOrFallback(value: unknown, fallback: string) {
-  return (typeof value === 'string' && normalizeHexColor(value)) || fallback
+  return normalizeHexColor(value) || fallback
 }
 
-function normalizePresetList(value: string[] | undefined, fallback: string[]) {
+function validOptionOrFallback<T extends string>(
+  value: unknown,
+  valid: readonly T[],
+  fallback: T,
+): T {
+  return typeof value === 'string' && (valid as readonly string[]).includes(value)
+    ? (value as T)
+    : fallback
+}
+
+function cloneDefaultColorPresets(): Record<ColorPresetKind, string[]> {
+  return {
+    text: [...DEFAULT_COLOR_PRESETS.text],
+    accent: [...DEFAULT_COLOR_PRESETS.accent],
+    background: [...DEFAULT_COLOR_PRESETS.background],
+  }
+}
+
+function normalizePresetList(value: unknown, fallback: string[]) {
   const source = Array.isArray(value) ? value : []
-  return fallback.map(
-    (fallbackColor, index) => normalizeHexColor(source[index] || '') || fallbackColor,
-  )
+  return fallback.map((fallbackColor, index) => normalizeHexColor(source[index]) || fallbackColor)
 }

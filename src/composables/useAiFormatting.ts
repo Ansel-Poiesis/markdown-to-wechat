@@ -9,6 +9,12 @@ import {
 } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { mimoFormatStream } from '@/composables/useMimoStream'
+import { stripEmbeddedDataUrls } from '@/utils/draftSearch'
+import {
+  getInspectionWordCount,
+  inspectMarkdown,
+  readableText,
+} from '@/utils/markdownInspection'
 
 interface UseAiFormattingOptions {
   content: ComputedRef<string>
@@ -22,6 +28,106 @@ interface UseAiFormattingOptions {
 interface UndoSnapshot {
   original: string
   formatted: string
+}
+
+export interface FormatDiffSummary {
+  originalWordCount: number
+  formattedWordCount: number
+  wordDelta: number
+  originalParagraphs: number
+  formattedParagraphs: number
+  paragraphDelta: number
+  addedNumbers: string[]
+  missingNumbers: string[]
+  addedUrls: string[]
+  missingUrls: string[]
+  hasSuspiciousChanges: boolean
+}
+
+const URL_EXTRACT_RE = /https?:\/\/[^\s<>()[\]"'。，、；：！？]+/gi
+const STANDALONE_NUMBER_RE = /(?<![A-Za-z0-9_])(\d+(?:,\d{3})*(?:\.\d+)?%?)(?![A-Za-z0-9_])/g
+
+function extractExternalUrls(markdown: string): string[] {
+  const cleaned = stripEmbeddedDataUrls(markdown)
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const match of cleaned.matchAll(URL_EXTRACT_RE)) {
+    const url = match[0].replace(/[.,;:!?]+$/, '')
+    if (url && !seen.has(url)) {
+      seen.add(url)
+      result.push(url)
+    }
+  }
+  return result
+}
+
+function extractStandaloneNumbers(prose: string): string[] {
+  const cleaned = stripEmbeddedDataUrls(prose)
+    .replace(URL_EXTRACT_RE, ' ')
+    .replace(/^\s*\d+[.)]\s+/gm, ' ')
+    .replace(/\[\^\d+\]/g, ' ')
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const match of cleaned.matchAll(STANDALONE_NUMBER_RE)) {
+    const token = match[1]
+    if (token && !seen.has(token)) {
+      seen.add(token)
+      result.push(token)
+    }
+  }
+  return result
+}
+
+export function computeFormatDiffSummary(original: string, formatted: string): FormatDiffSummary {
+  const originalInspection = inspectMarkdown(original || '')
+  const formattedInspection = inspectMarkdown(formatted || '')
+  const originalWordCount = getInspectionWordCount(originalInspection)
+  const formattedWordCount = getInspectionWordCount(formattedInspection)
+  const wordDelta = formattedWordCount - originalWordCount
+
+  const originalParagraphs = originalInspection.prose
+    .split(/\n{2,}/)
+    .filter((item) => readableText(item)).length
+  const formattedParagraphs = formattedInspection.prose
+    .split(/\n{2,}/)
+    .filter((item) => readableText(item)).length
+  const paragraphDelta = formattedParagraphs - originalParagraphs
+
+  const originalNumbers = extractStandaloneNumbers(originalInspection.prose)
+  const formattedNumbers = extractStandaloneNumbers(formattedInspection.prose)
+  const originalNumberSet = new Set(originalNumbers)
+  const formattedNumberSet = new Set(formattedNumbers)
+  const addedNumbers = formattedNumbers.filter((item) => !originalNumberSet.has(item))
+  const missingNumbers = originalNumbers.filter((item) => !formattedNumberSet.has(item))
+
+  const originalUrls = extractExternalUrls(originalInspection.prose)
+  const formattedUrls = extractExternalUrls(formattedInspection.prose)
+  const originalUrlSet = new Set(originalUrls)
+  const formattedUrlSet = new Set(formattedUrls)
+  const addedUrls = formattedUrls.filter((item) => !originalUrlSet.has(item))
+  const missingUrls = originalUrls.filter((item) => !formattedUrlSet.has(item))
+
+  const largeWordShift =
+    Math.abs(wordDelta) > Math.max(20, Math.round(originalWordCount * 0.15))
+
+  return {
+    originalWordCount,
+    formattedWordCount,
+    wordDelta,
+    originalParagraphs,
+    formattedParagraphs,
+    paragraphDelta,
+    addedNumbers,
+    missingNumbers,
+    addedUrls,
+    missingUrls,
+    hasSuspiciousChanges:
+      addedNumbers.length > 0 ||
+      missingNumbers.length > 0 ||
+      addedUrls.length > 0 ||
+      missingUrls.length > 0 ||
+      largeWordShift,
+  }
 }
 
 export function useAiFormatting(options: UseAiFormattingOptions) {
@@ -54,9 +160,19 @@ export function useAiFormatting(options: UseAiFormattingOptions) {
   }
 
   const requiresApiKey = computed(() => !electronCredentialAvailable.value && !browserApiKey.value)
+  const hasBrowserApiKey = computed(() => Boolean(browserApiKey.value))
   const canUndo = computed(() =>
     Boolean(undoSnapshot.value && options.content.value === undoSnapshot.value.formatted),
   )
+  const formatDiffSummary = computed<FormatDiffSummary | null>(() => {
+    const snapshot = undoSnapshot.value
+    if (!snapshot || !canUndo.value) return null
+    return computeFormatDiffSummary(snapshot.original, snapshot.formatted)
+  })
+
+  function clearBrowserApiKey() {
+    browserApiKey.value = ''
+  }
 
   if (typeof window !== 'undefined' && getCurrentInstance()) {
     onBeforeUnmount(() => formatAbort?.abort())
@@ -103,8 +219,8 @@ export function useAiFormatting(options: UseAiFormattingOptions) {
       const formatted = await (options.formatClient || mimoFormatStream)(original, {
         apiKey: resolvedKey,
         signal: controller.signal,
-        onChunk: (text) => {
-          if (!controller.signal.aborted) progressCharacters.value = text.length
+        onProgress: (characters) => {
+          if (!controller.signal.aborted) progressCharacters.value = characters
         },
       })
       if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
@@ -154,11 +270,14 @@ export function useAiFormatting(options: UseAiFormattingOptions) {
     formatLoading,
     progressCharacters,
     requiresApiKey,
+    hasBrowserApiKey,
     canUndo,
+    formatDiffSummary,
     requestFormat,
     closeConfirm,
     confirmFormat,
     cancelFormat,
     undoFormat,
+    clearBrowserApiKey,
   }
 }

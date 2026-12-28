@@ -1,4 +1,12 @@
-import type { CodeTheme, ThemeBase } from '@/types'
+import { isReadingPage, keepEnding, readingFont, readingLine, usesPhotoGroups } from '@/config/reading'
+import { codeThemes } from '@/config/themes'
+import type {
+  BlockAnchorKind,
+  BlockLineAnchor,
+  CodeTheme,
+  MarkdownRenderWithMapResult,
+  ThemeBase,
+} from '@/types'
 import { analyzeArticle, closingCodeFence, openingCodeFence } from '@/utils/articleStructure'
 import {
   createThemeRenderContext,
@@ -7,13 +15,20 @@ import {
   renderDivider,
   renderEndMark,
   renderImage,
+  renderPhotoGroup,
   renderList,
   renderQuote,
   renderSectionHeading,
   renderTable,
   renderToc,
+  type ListRenderItem,
 } from '@/utils/themeComponents'
 import { leafifyHtml } from '@/utils/wechatHtml'
+
+export interface RenderMarkdownOptions {
+  linkMode?: 'footnote' | 'inline'
+  leafify?: boolean
+}
 
 export const MARKDOWN_RENDER_LIMITS = {
   inputChars: 2 * 1024 * 1024,
@@ -31,8 +46,33 @@ export class MarkdownRenderLimitError extends Error {
   }
 }
 
+// HTML5 disallowed C0 (except TAB/LF/FF), DEL, C1, and all 66 Unicode noncharacters
+// (BMP U+FDD0..U+FDEF, U+FFFE..U+FFFF and supplementary U+1FFFE..U+10FFFF).
+const DISALLOWED_HTML_CHARS =
+  // oxlint-disable-next-line no-control-regex -- Intentional HTML5 control/noncharacter strip.
+  /[\u0001-\u0008\u000b\u000e-\u001f\u007f-\u009f\p{Noncharacter_Code_Point}]/gu
+
+const VALID_UNDERLINE_MODES = new Set(['solid', 'dashed', 'wavy', 'double', 'marker'])
+const VALID_BOLD_MODES = new Set(['default', 'color', 'marker', 'underline'])
+
+function toWellFormedString(value: string): string {
+  const fn = (value as { toWellFormed?: () => string }).toWellFormed
+  if (typeof fn === 'function') return fn.call(value)
+  return value.replace(
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+    '\uFFFD',
+  )
+}
+
+export function sanitizeHtmlText(value: string): string {
+  if (!value) return ''
+  return toWellFormedString(value)
+    .replaceAll('\u0000', '\uFFFD')
+    .replace(DISALLOWED_HTML_CHARS, '')
+}
+
 export function escapeHtml(value: string): string {
-  return value
+  return sanitizeHtmlText(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -89,7 +129,12 @@ export function loadImageSettings(): { width: string; radius: number; caption: b
   return { width: '100%', radius: 6, caption: true }
 }
 
-function imageHtml(alt: string, src: string, settings = loadImageSettings()): string {
+function imageHtml(
+  alt: string,
+  src: string,
+  settings = loadImageSettings(),
+  mutedColor = '#595959',
+): string {
   const image = selfClosing(
     'img',
     {
@@ -108,7 +153,7 @@ function imageHtml(alt: string, src: string, settings = loadImageSettings()): st
     image +
       inline('figcaption', escapeHtml(alt), {
         margin: '0 0 18px',
-        color: '#8a8f98',
+        color: mutedColor,
         fontSize: '13px',
         lineHeight: '1.6',
         textAlign: 'center',
@@ -123,9 +168,10 @@ export function highlightCode(
   codeTheme: CodeTheme,
   consumeToken?: () => void,
 ): string {
+  code = sanitizeHtmlText(code)
   const color = codeTheme.keyword || '#7c3aed'
   const stringColor = codeTheme.string || '#0f766e'
-  const commentColor = codeTheme.comment || '#8a8f98'
+  const commentColor = codeTheme.comment || '#59636e'
   const numberColor = codeTheme.number || '#b45309'
   const keywordSets: Record<string, string> = {
     js: 'await break case catch class const continue default delete do else export extends finally for function if import in instanceof let new return switch throw try typeof var void while yield async',
@@ -233,20 +279,34 @@ export function highlightCode(
   return result.join('') + escapeHtml(code.slice(plainStart))
 }
 
-export function safeUrl(url: string): string {
+function hasUnsafeUrlChars(url: string): boolean {
+  if (!url || url.trim() !== url || /[\\<>]/.test(url) || url.startsWith('//')) return true
+  for (let i = 0; i < url.length; i += 1) {
+    const code = url.charCodeAt(i)
+    if (code < 32 || (code >= 127 && code <= 159)) return true
+  }
+  return false
+}
+
+export function safeUrl(url: string, kind: 'link' | 'image' = 'link'): string {
   if (!url) return ''
-  const allowed = ['http:', 'https:', 'mailto:']
+  if (/^data:/i.test(url)) {
+    if (kind !== 'image') return ''
+    return /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/= \t\n\r]+$/i.test(url) ? url : ''
+  }
+  if (hasUnsafeUrlChars(url)) return ''
+  const allowed = kind === 'image' ? ['http:', 'https:'] : ['http:', 'https:', 'mailto:']
   try {
     const parsed = new URL(url, 'https://localhost/')
-    if (parsed.protocol === 'data:') {
-      return /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(url) ? url : ''
-    }
     if (allowed.includes(parsed.protocol)) return url
     return ''
   } catch {
-    if (url.startsWith('/') || url.startsWith('./') || url.startsWith('../')) return url
     return ''
   }
+}
+
+export function safeImageUrl(url: string): string {
+  return safeUrl(url, 'image')
 }
 
 interface LinkRegistry {
@@ -304,6 +364,290 @@ function unescapeMarkdown(value: string): string {
   return value.replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g, '$1')
 }
 
+function scanBareUrlEnd(text: string, start: number): number {
+  let end = start
+  while (end < text.length) {
+    const ch = text[end]!
+    if (
+      ch <= ' ' ||
+      ch === '<' ||
+      ch === '>' ||
+      ch === '"' ||
+      ch === "'" ||
+      ch === '\u0000' ||
+      (ch >= '\u3000' && ch <= '\u303f') ||
+      (ch >= '\u4e00' && ch <= '\u9fff') ||
+      (ch >= '\uff00' && ch <= '\uffef')
+    ) {
+      break
+    }
+    end += 1
+  }
+  while (end > start) {
+    const last = text[end - 1]!
+    if ('.,;:!?*~='.includes(last)) {
+      end -= 1
+      continue
+    }
+    if (last === ')') {
+      const slice = text.slice(start, end)
+      const opens = (slice.match(/\(/g) || []).length
+      const closes = (slice.match(/\)/g) || []).length
+      if (closes > opens) {
+        end -= 1
+        continue
+      }
+    }
+    if (last === ']') {
+      const slice = text.slice(start, end)
+      const opens = (slice.match(/\[/g) || []).length
+      const closes = (slice.match(/\]/g) || []).length
+      if (closes > opens) {
+        end -= 1
+        continue
+      }
+    }
+    break
+  }
+  return end
+}
+
+type EmphasisKind = '~~' | '__' | '==' | '**' | '*'
+
+interface EmphasisFrame {
+  kind: EmphasisKind
+  raw: string
+  children: string[]
+}
+
+const ASCII_IDENTIFIER_PATTERN = /^[A-Za-z_$][A-Za-z0-9_$]*$/
+
+function formatEmphasis(
+  kind: EmphasisKind,
+  inner: string,
+  links: LinkRegistry,
+  theme?: ThemeBase,
+): string {
+  consumeRenderToken(links, true)
+  if (kind === '~~') return `<del>${inner}</del>`
+  if (kind === '==') {
+    return inline('mark', inner, {
+      background: '#fff3b0',
+      color: '#333',
+      padding: '1px 4px',
+      borderRadius: '3px',
+    })
+  }
+  if (kind === '__') {
+    const underlineColor = theme?.underlineColor || theme?.accent
+    const rawUnderlineMode = theme?.underlineMode || 'solid'
+    const underlineMode = VALID_UNDERLINE_MODES.has(rawUnderlineMode) ? rawUnderlineMode : 'solid'
+    if (underlineMode === 'marker') {
+      return inline('span', inner, {
+        background: `linear-gradient(transparent 58%, ${alphaColor(underlineColor, '4d')} 0)`,
+        padding: '0 2px',
+      })
+    }
+    return inline('span', inner, {
+      textDecoration: 'underline',
+      textDecorationStyle: underlineMode,
+      textDecorationColor: underlineColor,
+      textUnderlineOffset: '4px',
+      textDecorationThickness: '1.5px',
+    })
+  }
+  if (kind === '**') {
+    const boldColor = theme?.boldColor || theme?.accent
+    const rawBoldMode = theme?.boldMode || 'default'
+    const boldMode = VALID_BOLD_MODES.has(rawBoldMode) ? rawBoldMode : 'default'
+    if (boldMode === 'color') {
+      return inline('strong', inner, { color: boldColor })
+    }
+    if (boldMode === 'marker') {
+      return inline('strong', inner, {
+        background: `linear-gradient(transparent 56%, ${alphaColor(boldColor, '40')} 0)`,
+        padding: '0 2px',
+        fontWeight: '700',
+      })
+    }
+    if (boldMode === 'underline') {
+      return inline('strong', inner, {
+        color: boldColor,
+        borderBottom: `2px solid ${alphaColor(boldColor, '66')}`,
+        fontWeight: '700',
+      })
+    }
+    return theme?.boldColor
+      ? inline('strong', inner, { color: theme.boldColor })
+      : inline('strong', inner)
+  }
+  return `<em>${inner}</em>`
+}
+
+function parseInlineEmphasis(value: string, links: LinkRegistry, theme?: ThemeBase): string {
+  if (!/[*_~=]/.test(value)) return value
+  const root: string[] = []
+  const stack: EmphasisFrame[] = []
+  const kindIndices: Record<EmphasisKind, number[]> = {
+    '~~': [],
+    __: [],
+    '==': [],
+    '**': [],
+    '*': [],
+  }
+
+  const target = () => (stack.length ? stack[stack.length - 1]!.children : root)
+  const appendText = (chunk: string) => {
+    if (chunk) target().push(chunk)
+  }
+  const topIndex = (kind: EmphasisKind): number => {
+    const list = kindIndices[kind]
+    return list.length ? list[list.length - 1]! : -1
+  }
+  const pushFrame = (kind: EmphasisKind) => {
+    kindIndices[kind].push(stack.length)
+    stack.push({ kind, raw: kind, children: [] })
+  }
+  const popFrame = (): EmphasisFrame => {
+    const frame = stack.pop()!
+    kindIndices[frame.kind].pop()
+    return frame
+  }
+  const closeAt = (matchIndex: number, kind: EmphasisKind) => {
+    // Unwind any unclosed inner frames as literal text so crossing delimiters
+    // (e.g. ~~a __b~~ c__) never produce overlapping HTML tags.
+    while (stack.length - 1 > matchIndex) {
+      const unclosed = popFrame()
+      appendText(unclosed.raw + unclosed.children.join(''))
+    }
+    const frame = popFrame()
+    const inner = frame.children.join('')
+    if (!inner.trim() || (kind === '__' && ASCII_IDENTIFIER_PATTERN.test(inner))) {
+      appendText(frame.raw + inner + kind)
+      return
+    }
+    appendText(formatEmphasis(kind, inner, links, theme))
+  }
+
+  let cursor = 0
+  let plainStart = 0
+  const flushPlain = (end: number) => {
+    if (end > plainStart) appendText(value.slice(plainStart, end))
+  }
+
+  while (cursor < value.length) {
+    const ch = value[cursor]!
+    if (ch === '\u0000') {
+      const sentinelEnd = value.indexOf('\u0000', cursor + 1)
+      if (sentinelEnd > cursor) {
+        cursor = sentinelEnd + 1
+        continue
+      }
+    }
+
+    if (
+      (ch === '~' && value[cursor + 1] === '~') ||
+      (ch === '=' && value[cursor + 1] === '=')
+    ) {
+      const kind: EmphasisKind = ch === '~' ? '~~' : '=='
+      flushPlain(cursor)
+      const matchIndex = topIndex(kind)
+      if (matchIndex >= 0) closeAt(matchIndex, kind)
+      else pushFrame(kind)
+      cursor += 2
+      plainStart = cursor
+      continue
+    }
+
+    if (ch === '_' && value[cursor + 1] === '_') {
+      const prev = cursor > 0 ? value[cursor - 1]! : ''
+      const next = cursor + 2 < value.length ? value[cursor + 2]! : ''
+      const canOpen = !prev || !/[\w/.:-]/.test(prev)
+      const canClose = !next || !/[\w/(.=-]/.test(next)
+      const matchIndex = topIndex('__')
+      if (matchIndex >= 0 && canClose) {
+        flushPlain(cursor)
+        closeAt(matchIndex, '__')
+        cursor += 2
+        plainStart = cursor
+        continue
+      }
+      if (canOpen) {
+        flushPlain(cursor)
+        pushFrame('__')
+        cursor += 2
+        plainStart = cursor
+        continue
+      }
+      cursor += 2
+      continue
+    }
+
+    if (ch === '*') {
+      let run = 1
+      while (value[cursor + run] === '*') run += 1
+      if (run >= 3) {
+        const starIdx = topIndex('*')
+        const boldIdx = topIndex('**')
+        const prev = cursor > 0 ? value[cursor - 1]! : ''
+        const canCloseStar = starIdx >= 0 && Boolean(prev && !/\s/.test(prev))
+        if (canCloseStar && starIdx > boldIdx) {
+          flushPlain(cursor)
+          closeAt(starIdx, '*')
+          cursor += 1
+          plainStart = cursor
+          continue
+        }
+        flushPlain(cursor)
+        if (boldIdx >= 0) closeAt(boldIdx, '**')
+        else pushFrame('**')
+        cursor += 2
+        plainStart = cursor
+        continue
+      }
+      if (run === 2) {
+        flushPlain(cursor)
+        const matchIndex = topIndex('**')
+        if (matchIndex >= 0) closeAt(matchIndex, '**')
+        else pushFrame('**')
+        cursor += 2
+        plainStart = cursor
+        continue
+      }
+      const prev = cursor > 0 ? value[cursor - 1]! : ''
+      const next = cursor + 1 < value.length ? value[cursor + 1]! : ''
+      const canOpen = Boolean(next && !/\s/.test(next))
+      const canClose = Boolean(prev && !/\s/.test(prev))
+      const matchIndex = topIndex('*')
+      if (matchIndex >= 0 && canClose) {
+        flushPlain(cursor)
+        closeAt(matchIndex, '*')
+        cursor += 1
+        plainStart = cursor
+        continue
+      }
+      if (canOpen) {
+        flushPlain(cursor)
+        pushFrame('*')
+        cursor += 1
+        plainStart = cursor
+        continue
+      }
+      cursor += 1
+      continue
+    }
+
+    cursor += 1
+  }
+
+  flushPlain(value.length)
+  while (stack.length) {
+    const unclosed = popFrame()
+    appendText(unclosed.raw + unclosed.children.join(''))
+  }
+  return root.join('')
+}
+
 function parseInline(
   text: string,
   links: LinkRegistry,
@@ -312,9 +656,9 @@ function parseInline(
   depth = 0,
 ): string {
   if (depth >= 16) return escapeHtml(text)
-  // HTML parsers replace NUL with U+FFFD. Normalize it before reserving a sentinel,
-  // so hostile marker-like source cannot trigger a growing-prefix search.
-  text = text.replaceAll('\u0000', '\uFFFD')
+  // Normalize lone surrogates, NUL -> U+FFFD, and strip disallowed controls/noncharacters
+  // before reserving our \u0000 sentinel.
+  text = sanitizeHtmlText(text)
   const pairs = inlineDelimiters(text)
   const tokens: string[] = []
   const marker = '\u0000MD'
@@ -322,14 +666,19 @@ function parseInline(
     consumeRenderToken(links, true)
     return `${marker}${tokens.push(html) - 1}\u0000`
   }
+  const stashLiteral = (html: string) => `${marker}${tokens.push(html) - 1}\u0000`
   const parts: string[] = []
   let cursor = 0
   let plainStart = 0
-  const consume = (end: number, html: string) => {
-    parts.push(escapeHtml(text.slice(plainStart, cursor)), stash(html))
+  const consume = (end: number, html: string, chargeToken = true) => {
+    parts.push(
+      escapeHtml(text.slice(plainStart, cursor)),
+      chargeToken ? stash(html) : stashLiteral(html),
+    )
     cursor = end
     plainStart = end
   }
+  const supColor = theme?.muted || '#595959'
   while (cursor < text.length) {
     const char = text[cursor]
     if (char === '\\' && /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.test(text[cursor + 1] || '')) {
@@ -349,14 +698,33 @@ function parseInline(
           inline('code', escapeHtml(code), {
             padding: '2px 5px',
             borderRadius: '4px',
-            background: '#f0f2f4',
-            color: '#c43d3d',
+            background: theme?.bgSoft || '#f0f2f4',
+            color: theme?.boldColor || theme?.accent || '#332b24',
             fontFamily: 'Menlo, Monaco, Consolas, monospace',
             fontSize: '0.92em',
           }),
         )
       } else cursor += length
       continue
+    }
+    if (
+      char === 'h' &&
+      (cursor === 0 || !/[A-Za-z0-9]/.test(text[cursor - 1]!)) &&
+      (text.startsWith('https://', cursor) || text.startsWith('http://', cursor))
+    ) {
+      let urlEnd = scanBareUrlEnd(text, cursor)
+      if (
+        cursor >= 2 &&
+        text.slice(cursor - 2, cursor) === '__' &&
+        text.slice(cursor, urlEnd).endsWith('__')
+      ) {
+        urlEnd -= 2
+      }
+      const minLen = text.startsWith('https://', cursor) ? 9 : 8
+      if (urlEnd >= cursor + minLen) {
+        consume(urlEnd, escapeHtml(text.slice(cursor, urlEnd)), false)
+        continue
+      }
     }
     const image = char === '!' && text[cursor + 1] === '['
     const start = image ? cursor + 1 : cursor
@@ -370,15 +738,22 @@ function parseInline(
           const match = /^(?:<([^<>\n]*)>|(\S+?))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?$/.exec(
             target,
           )
-          const href = match ? safeUrl(unescapeMarkdown(match[1] ?? match[2] ?? '')) : ''
+          const href = match
+            ? safeUrl(unescapeMarkdown(match[1] ?? match[2] ?? ''), image ? 'image' : 'link')
+            : ''
           if (!href) consume(targetEnd + 1, escapeHtml(text.slice(cursor, targetEnd + 1)))
           else if (image)
             consume(
               targetEnd + 1,
-              imageHtml(unescapeMarkdown(rawLabel), href, {
-                ...loadImageSettings(),
-                caption: false,
-              }),
+              imageHtml(
+                unescapeMarkdown(rawLabel),
+                href,
+                {
+                  ...loadImageSettings(),
+                  caption: false,
+                },
+                supColor,
+              ),
             )
           else {
             const label = parseInline(rawLabel, links, theme, linkMode, depth + 1)
@@ -398,7 +773,7 @@ function parseInline(
               }
               consume(
                 targetEnd + 1,
-                `${label}<sup style="color:#888;font-size:12px;">[${index}]</sup>`,
+                `${label}${inline('sup', `[${index}]`, { color: supColor, fontSize: '12px' })}`,
               )
             }
           }
@@ -407,7 +782,10 @@ function parseInline(
         if (!image && rawLabel.startsWith('^')) {
           const index = links.footnoteIndex.get(rawLabel.slice(1))
           if (index !== undefined) {
-            consume(labelEnd + 1, `<sup style="color:#888;font-size:12px;">[${index}]</sup>`)
+            consume(
+              labelEnd + 1,
+              inline('sup', `[${index}]`, { color: supColor, fontSize: '12px' }),
+            )
             continue
           }
         }
@@ -416,67 +794,7 @@ function parseInline(
     cursor += 1
   }
   parts.push(escapeHtml(text.slice(plainStart)))
-  let value = parts.join('')
-  value = value.replace(/~~([^~]+)~~/g, (_, content) => {
-    consumeRenderToken(links, true)
-    return `<del>${content}</del>`
-  })
-  value = value.replace(/__([^_]+)__/g, (_, text) => {
-    consumeRenderToken(links, true)
-    const underlineColor = theme?.underlineColor || theme?.accent
-    const underlineMode = theme?.underlineMode || 'solid'
-    if (underlineMode === 'marker') {
-      return inline('span', text, {
-        background: `linear-gradient(transparent 58%, ${alphaColor(underlineColor, '4d')} 0)`,
-        padding: '0 2px',
-      })
-    }
-    return inline('span', text, {
-      textDecoration: 'underline',
-      textDecorationStyle: underlineMode,
-      textDecorationColor: underlineColor,
-      textUnderlineOffset: '4px',
-      textDecorationThickness: '1.5px',
-    })
-  })
-  value = value.replace(/==([^=]+)==/g, (_, text) => {
-    consumeRenderToken(links, true)
-    return inline('mark', text, {
-      background: '#fff3b0',
-      color: '#333',
-      padding: '1px 4px',
-      borderRadius: '3px',
-    })
-  })
-  value = value.replace(/\*\*([^*]+)\*\*/g, (_, text) => {
-    consumeRenderToken(links, true)
-    const boldColor = theme?.boldColor || theme?.accent
-    const boldMode = theme?.boldMode || 'default'
-    if (boldMode === 'color') {
-      return inline('strong', text, { color: boldColor })
-    }
-    if (boldMode === 'marker') {
-      return inline('strong', text, {
-        background: `linear-gradient(transparent 56%, ${alphaColor(boldColor, '40')} 0)`,
-        padding: '0 2px',
-        fontWeight: '700',
-      })
-    }
-    if (boldMode === 'underline') {
-      return inline('strong', text, {
-        color: boldColor,
-        borderBottom: `2px solid ${alphaColor(boldColor, '66')}`,
-        fontWeight: '700',
-      })
-    }
-    return theme?.boldColor
-      ? inline('strong', text, { color: theme.boldColor })
-      : inline('strong', text)
-  })
-  value = value.replace(/\*([^*]+)\*/g, (_, content) => {
-    consumeRenderToken(links, true)
-    return `<em>${content}</em>`
-  })
+  const value = parseInlineEmphasis(parts.join(''), links, theme)
 
   return value.replace(
     new RegExp(`${marker}(\\d+)\u0000`, 'g'),
@@ -490,8 +808,9 @@ function isTableStart(lines: string[], index: number): boolean {
   return (
     index + 1 < lines.length &&
     /\|/.test(line) &&
+    (/\|/.test(separatorLine) || /^:?-{3,}:?$/.test(separatorLine.trim())) &&
     splitTableRow(line).length === splitTableRow(separatorLine).length &&
-    splitTableRow(separatorLine).every((cell) => /^:?-{3,}:?$/.test(cell))
+    splitTableRow(separatorLine).every((cell) => /^:?-{1,}:?$/.test(cell))
   )
 }
 
@@ -533,8 +852,9 @@ function paragraphStyle(theme: ThemeBase): Record<string, string | number> {
   const spacing = theme.paragraphSpacing ?? 1
   const marginBottom = Math.round(16 * spacing)
   const indent = typeof theme.textIndent === 'number' ? theme.textIndent : theme.textIndent ? 2 : 0
+  const edge = theme.pageMargin ?? 14
   const style: Record<string, string | number> = {
-    margin: `0 0 ${marginBottom}px`,
+    margin: usesPhotoGroups(theme.designKey) ? `0 ${edge}px ${marginBottom}px` : `0 0 ${marginBottom}px`,
     color: theme.color,
     fontSize: `${theme.fontSize || 16}px`,
     lineHeight: themeLineHeight(theme, 1.85),
@@ -555,19 +875,28 @@ function themeLineHeight(theme: ThemeBase, fallback = 1.85): string {
   return String(theme.lineHeight || fallback)
 }
 
+interface ListNodeItem {
+  text: string
+  childrenHtml: string
+  marker?: string
+  mutedMarker?: boolean
+}
+
 interface ListNode {
   type: string
   indent: number
   start: number
-  items: Array<{ text: string; childrenHtml: string }>
+  startLine: number
+  endLine: number
+  items: ListNodeItem[]
 }
 
-export function renderMarkdown(
+export function renderMarkdownWithMap(
   markdown: string,
   theme: ThemeBase,
-  codeTheme: CodeTheme,
-  options: { linkMode?: 'footnote' | 'inline'; leafify?: boolean } = {},
-): string {
+  codeTheme: CodeTheme = codeThemes.paper!,
+  options: RenderMarkdownOptions = {},
+): MarkdownRenderWithMapResult {
   if (markdown.length > MARKDOWN_RENDER_LIMITS.inputChars) {
     throw new MarkdownRenderLimitError('原稿超过 2 Mi 个字符')
   }
@@ -586,10 +915,53 @@ export function renderMarkdown(
     structuredTokens: 0,
   }
   const footnotes: Array<{ id: string; content: string }> = []
+  let firstFootnoteLine = 0
+  let lastFootnoteLine = 0
   let html = ''
-  const paragraph: string[] = []
+  const anchors: BlockLineAnchor[] = []
+  let blockIndex = 0
+  const pushBlock = (
+    fragment: string,
+    startLine: number,
+    endLine: number,
+    kind: BlockAnchorKind,
+  ) => {
+    if (!fragment) return
+    html += fragment
+    anchors.push({ blockIndex, startLine, endLine, kind })
+    blockIndex += 1
+  }
+
+  const paragraph: Array<{ text: string; line: number }> = []
+  const humanist = usesPhotoGroups(theme.designKey)
+  const reading = isReadingPage(theme.designKey)
+  const edge = theme.pageMargin ?? 14
+  let pause = false
+  let nextQuote = false
+  const photoLine =
+    /^!\[([^\]]*)\]\(\s*(?:<([^<>\r\n]+)>|([^)\s]+))(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)$/
+  const photos: Array<{ image: string; caption: string; line: number }> = []
+  const flushPhotos = () => {
+    if (!photos.length) return
+    // Only explicit two- and three-line runs form groups. A long sequence
+    // of standalone figures must not be split into arbitrary triptychs.
+    if (photos.length <= 3) {
+      pushBlock(
+        renderPhotoGroup(photos, renderContext),
+        photos[0]!.line,
+        photos[photos.length - 1]!.line,
+        'image',
+      )
+    } else {
+      for (const photo of photos) {
+        pushBlock(renderPhotoGroup([photo], renderContext), photo.line, photo.line, 'image')
+      }
+    }
+    photos.length = 0
+  }
   let fence: ReturnType<typeof openingCodeFence>
   let codeLang = ''
+  let codeStartLine = 1
   const codeBuffer: string[] = []
   const listStack: ListNode[] = []
   let sectionIndex = 0
@@ -622,6 +994,9 @@ export function renderMarkdown(
     if (id && content) {
       consumeRenderToken(links)
       footnoteDefLines.add(i)
+      const lineNum = i + 1
+      if (!firstFootnoteLine) firstFootnoteLine = lineNum
+      lastFootnoteLine = lineNum
       if (!links.footnoteIndex.has(id)) {
         footnotes.push({ id, content })
         links.footnoteIndex.set(id, footnotes.length)
@@ -631,12 +1006,45 @@ export function renderMarkdown(
 
   const flushParagraph = () => {
     if (!paragraph.length) return
-    consumeRenderToken(links)
-    html += inline(
-      'p',
-      parseInline(paragraph.join(' '), links, theme, linkMode),
-      paragraphStyle(theme),
-    )
+    if (reading) {
+      // One return keeps lines together, an empty line ends the group.
+      // A second empty line marks a change of scene.
+      paragraph.forEach((entry, n) => {
+        consumeRenderToken(links)
+        const role = readingLine(
+          theme,
+          entry.text,
+          n + 1 < paragraph.length || nextQuote,
+          n === 0 && pause,
+        )
+        pushBlock(
+          inline('p', keepEnding(parseInline(entry.text, links, theme, linkMode)), {
+            ...paragraphStyle(theme),
+            ...role,
+          }),
+          entry.line,
+          entry.line,
+          'paragraph',
+        )
+      })
+    } else {
+      consumeRenderToken(links)
+      pushBlock(
+        inline(
+          'p',
+          parseInline(
+            paragraph.map((entry) => entry.text).join(' '),
+            links,
+            theme,
+            linkMode,
+          ),
+          paragraphStyle(theme),
+        ),
+        paragraph[0]!.line,
+        paragraph[paragraph.length - 1]!.line,
+        'paragraph',
+      )
+    }
     paragraph.length = 0
   }
 
@@ -645,30 +1053,32 @@ export function renderMarkdown(
     return m?.[1]?.length ?? 0
   }
 
-  function renderListNode(list: ListNode): string {
-    const items = list.items.map((item) => item.text + (item.childrenHtml || ''))
-    return renderList(items, list.type === 'ol', renderContext, list.start)
+  function renderListNode(list: ListNode, nested = false): string {
+    const items: ListRenderItem[] = list.items.map((item) => {
+      const content = item.text + (item.childrenHtml || '')
+      return item.marker
+        ? { html: content, marker: item.marker, mutedMarker: item.mutedMarker }
+        : content
+    })
+    return renderList(items, list.type === 'ol', renderContext, list.start, nested)
   }
 
-  function appendChildList(listHtml: string) {
-    const parent = listStack[listStack.length - 1]
+  function appendChildList(stack: ListNode[], list: ListNode, listHtml: string): boolean {
+    const parent = stack[stack.length - 1]
     const lastItem = parent?.items[parent.items.length - 1]
-    if (!lastItem) {
-      html += listHtml
-      return
-    }
+    if (!parent || !lastItem) return false
+    parent.endLine = Math.max(parent.endLine, list.endLine)
     lastItem.childrenHtml = (lastItem.childrenHtml || '') + listHtml
+    return true
   }
 
   function flushListsAbove(indent: number) {
     while (listStack.length && (listStack[listStack.length - 1]?.indent ?? -1) > indent) {
       const list = listStack.pop()!
-      const listHtml = renderListNode(list)
-      if (listStack.length) {
-        appendChildList(listHtml)
-      } else {
-        html += listHtml
-      }
+      const isNested = listStack.length > 0
+      const listHtml = renderListNode(list, isNested)
+      if (isNested && appendChildList(listStack, list, listHtml)) continue
+      pushBlock(listHtml, list.startLine, list.endLine, 'list')
     }
   }
 
@@ -676,14 +1086,53 @@ export function renderMarkdown(
     flushListsAbove(-1)
   }
 
-  const flushCode = () => {
+  function parseListLine(raw: string): {
+    type: 'ul' | 'ol'
+    indent: number
+    start: number
+    item: ListNodeItem
+  } | null {
+    const task = /^(\s*)[-*+]\s+\[([ xX])]\s+(.+)$/.exec(raw)
+    const unordered = !task ? /^(\s*)[-*+]\s+(.+)$/.exec(raw) : null
+    const ordered = !task && !unordered ? /^(\s*)\d{1,9}[.)]\s+(.+)$/.exec(raw) : null
+    if (!task && !unordered && !ordered) return null
+    consumeRenderToken(links)
+    const indent = getListIndent(raw)
+    const type: 'ul' | 'ol' = ordered ? 'ol' : 'ul'
+    const start = ordered ? Number.parseInt(raw.trim(), 10) : 1
+    if (task) {
+      const checked = /x/i.test(task[2] ?? '')
+      return {
+        type,
+        indent,
+        start,
+        item: {
+          text: parseInline(task[3] ?? '', links, theme, linkMode),
+          childrenHtml: '',
+          marker: checked ? '☑' : '☐',
+          mutedMarker: !checked,
+        },
+      }
+    }
+    const rawContent = unordered?.[2] ?? ordered?.[2] ?? ''
+    return {
+      type,
+      indent,
+      start,
+      item: {
+        text: parseInline(rawContent, links, theme, linkMode),
+        childrenHtml: '',
+      },
+    }
+  }
+
+  const flushCode = (endLine: number) => {
     const codeText = codeBuffer.join('\n')
     const langLabel = codeLang
       ? inline('span', escapeHtml(codeLang), {
           display: 'block',
           marginBottom: '8px',
-          color: codeTheme.color,
-          opacity: '0.64',
+          color: codeTheme.comment,
           fontSize: '12px',
           fontFamily: 'Menlo, Monaco, Consolas, monospace',
         })
@@ -722,8 +1171,7 @@ export function renderMarkdown(
               display: 'inline-block',
               width: '2.2em',
               marginRight: '10px',
-              color: codeTheme.color,
-              opacity: '0.35',
+              color: codeTheme.comment,
               textAlign: 'right',
             })
           : ''
@@ -733,20 +1181,25 @@ export function renderMarkdown(
           fontFamily: "Menlo, Monaco, Consolas, 'Courier New', monospace",
           fontSize: '13px',
           lineHeight: '1.7',
-          wordBreak: 'break-word',
+          whiteSpace: 'nowrap',
         })
       })
       .join('')
 
-    html += inline('section', macDots + langLabel + codeBlock, {
-      margin: '0 0 20px',
-      padding: '14px 15px',
-      borderRadius: '6px',
-      border: `1px solid ${codeTheme.border}`,
-      background: codeTheme.background,
-      color: codeTheme.color,
-      overflowX: 'auto',
-    })
+    pushBlock(
+      inline('section', macDots + langLabel + codeBlock, {
+        margin: humanist ? `0 ${edge}px 20px` : '0 0 20px',
+        padding: '14px 15px',
+        borderRadius: '6px',
+        border: `1px solid ${codeTheme.border}`,
+        background: codeTheme.background,
+        color: codeTheme.color,
+        overflowX: 'auto',
+      }),
+      codeStartLine,
+      endLine,
+      'code',
+    )
     codeBuffer.length = 0
     codeLang = ''
   }
@@ -756,13 +1209,38 @@ export function renderMarkdown(
       throw new MarkdownRenderLimitError('生成 HTML 超过 4 Mi 个字符')
     const raw = lines[i] ?? ''
     const line = raw.trim()
+    const lineNum = i + 1
+
+    if (humanist && !fence) {
+      const photo = photoLine.exec(line)
+      const rawSrc = photo ? (photo[2] ?? photo[3] ?? '').trim() : ''
+      const src = rawSrc ? safeImageUrl(rawSrc) : ''
+      if (photo && src) {
+        flushParagraph()
+        flushAllLists()
+        consumeRenderToken(links)
+        const alt = photo[1] ?? ''
+        const title = photo[4] ?? photo[5]
+        photos.push({
+          image: selfClosing(
+            'img',
+            { display: 'block', width: '100%', maxWidth: '100%', height: 'auto', margin: '0 auto' },
+            { src, alt },
+          ),
+          caption: escapeHtml(title ?? alt),
+          line: lineNum,
+        })
+        continue
+      }
+      flushPhotos()
+    }
 
     // Skip footnote definitions (already pre-scanned)
     if (footnoteDefLines.has(i)) continue
 
     if (fence) {
       if (closingCodeFence(raw, fence)) {
-        flushCode()
+        flushCode(lineNum)
         fence = undefined
       } else {
         codeBuffer.push(raw)
@@ -774,11 +1252,14 @@ export function renderMarkdown(
       flushParagraph()
       flushAllLists()
       codeLang = fence.language
+      codeStartLine = lineNum
       continue
     }
 
     if (!line) {
+      nextQuote = reading && (lines[i + 1] ?? '').trimStart().startsWith('>')
       flushParagraph()
+      nextQuote = false
       flushAllLists()
       continue
     }
@@ -790,11 +1271,13 @@ export function renderMarkdown(
       const kind = directive[1] || 'note'
       const title = directive[2] || ''
       const body: string[] = []
+      const startLine = lineNum
       let directiveIndex = i + 1
       while (directiveIndex < lines.length && (lines[directiveIndex] ?? '').trim() !== ':::') {
         body.push(lines[directiveIndex] ?? '')
         directiveIndex += 1
       }
+      const endLine = directiveIndex < lines.length ? directiveIndex + 1 : lines.length
       i = directiveIndex
       const content = body
         .join('\n')
@@ -805,34 +1288,54 @@ export function renderMarkdown(
           return inline(
             'p',
             parseInline(part.replace(/\n/g, ' '), links, theme, linkMode),
-            paragraphStyle(theme),
+            humanist
+              ? {
+                  ...paragraphStyle(theme),
+                  margin: '0 0 10px',
+                  color: theme.muted,
+                  fontSize: `${Math.max(14, (theme.fontSize || 16) - 1)}px`,
+                  letterSpacing: kind === 'lead' ? '1.5px' : theme.letterSpacing,
+                }
+              : paragraphStyle(theme),
           )
         })
         .join('')
-      html += renderCallout(
-        kind,
-        parseInline(title, links, theme, linkMode),
-        content,
-        renderContext,
+      pushBlock(
+        renderCallout(kind, parseInline(title, links, theme, linkMode), content, renderContext),
+        startLine,
+        endLine,
+        'callout',
       )
       continue
     }
 
-    const imageOnly = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)$/.exec(line)
+    const imageOnly = photoLine.exec(line)
     if (imageOnly) {
       flushParagraph()
       flushAllLists()
       const alt = imageOnly[1] ?? ''
-      const safeSrc = safeUrl(imageOnly[2] ?? '')
+      const rawSrc = (imageOnly[2] ?? imageOnly[3] ?? '').trim()
+      const safeSrc = rawSrc ? safeImageUrl(rawSrc) : ''
       if (safeSrc) {
+        const title = imageOnly[4] ?? imageOnly[5]
         const image = selfClosing(
           'img',
           { display: 'block', maxWidth: '100%', height: 'auto', margin: '0 auto' },
           { src: safeSrc, alt },
         )
-        html += renderImage(image, escapeHtml(alt), renderContext)
+        pushBlock(
+          renderImage(image, escapeHtml(title ?? alt), renderContext),
+          lineNum,
+          lineNum,
+          'image',
+        )
       } else {
-        html += inline('p', escapeHtml(line), paragraphStyle(theme))
+        pushBlock(
+          inline('p', escapeHtml(line), paragraphStyle(theme)),
+          lineNum,
+          lineNum,
+          'paragraph',
+        )
       }
       continue
     }
@@ -840,6 +1343,7 @@ export function renderMarkdown(
     if (isTableStart(lines, i)) {
       flushParagraph()
       flushAllLists()
+      const startLine = lineNum
       const headers = splitTableRow(lines[i] ?? '')
       consumeRenderToken(links, false, headers.length)
       const alignments = parseTableAlignments(lines[i + 1] ?? '')
@@ -856,6 +1360,8 @@ export function renderMarkdown(
         i += 1
       }
       i -= 1
+      const endLine = i + 1
+      const wideTable = headers.length >= 4
       const ths = headers
         .map((cell, ci) => {
           return inline('th', parseInline(cell, links, theme, linkMode), {
@@ -875,6 +1381,10 @@ export function renderMarkdown(
             fontSize: '14px',
             lineHeight: '1.5',
             textAlign: alignments[ci] || 'left',
+            wordBreak: wideTable ? undefined : 'break-word',
+            overflowWrap: wideTable ? undefined : 'break-word',
+            whiteSpace: wideTable ? 'nowrap' : undefined,
+            minWidth: wideTable ? '88px' : undefined,
           })
         })
         .join('')
@@ -895,6 +1405,9 @@ export function renderMarkdown(
                   fontSize: '14px',
                   lineHeight: '1.55',
                   textAlign: alignments[ci] || 'left',
+                  wordBreak: 'break-word',
+                  overflowWrap: 'break-word',
+                  minWidth: wideTable ? '88px' : undefined,
                 })
               })
               .join(''),
@@ -904,33 +1417,42 @@ export function renderMarkdown(
       const tableHtml = inline('table', inline('thead', inline('tr', ths)) + inline('tbody', trs), {
         width: '100%',
         borderCollapse: 'collapse',
-        tableLayout: 'fixed',
+        tableLayout: wideTable ? 'auto' : 'fixed',
       })
-      html += renderTable(tableHtml, renderContext)
+      pushBlock(renderTable(tableHtml, renderContext), startLine, endLine, 'table')
       continue
     }
 
-    const heading = /^(#{1,4})\s+(.+)$/.exec(line)
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line)
     if (heading) {
       consumeRenderToken(links)
       flushParagraph()
       flushAllLists()
-      const level = (heading[1] ?? '').length
+      const level = Math.min((heading[1] ?? '').length, 4)
       const content = parseInline(heading[2] ?? '', links, theme, linkMode)
       if (level === 1) {
-        html += renderCover(content, renderContext)
-        html += renderToc(renderContext)
+        pushBlock(renderCover(content, renderContext), lineNum, lineNum, 'cover')
+        const tocHtml = renderToc(renderContext)
+        if (tocHtml) pushBlock(tocHtml, lineNum, lineNum, 'toc')
         coverRendered = true
       } else {
         if (level === 2) sectionIndex += 1
-        html += renderSectionHeading(content, level, sectionIndex, renderContext)
+        pushBlock(
+          renderSectionHeading(content, level, sectionIndex, renderContext),
+          lineNum,
+          lineNum,
+          'heading',
+        )
       }
       continue
     }
 
     if (/^>\s?/.test(line)) {
+      nextQuote = reading
       flushParagraph()
+      nextQuote = false
       flushAllLists()
+      const startLine = lineNum
       // Collect consecutive blockquote lines, support nesting
       const quoteLines: string[] = [line.replace(/^>\s?/, '')]
       let qi = i + 1
@@ -946,12 +1468,25 @@ export function renderMarkdown(
         qi += 1
       }
       i = qi - 1
+      const endLine = i + 1
 
       const nestedQuote = (contentLines: string[], depth: number): string => {
         const content: string[] = []
+        const quoteLists: ListNode[] = []
+        const flushQuoteListsAbove = (indent: number) => {
+          while (quoteLists.length && (quoteLists[quoteLists.length - 1]?.indent ?? -1) > indent) {
+            const list = quoteLists.pop()!
+            const listHtml = renderListNode(list, true)
+            if (quoteLists.length && appendChildList(quoteLists, list, listHtml)) continue
+            content.push(listHtml)
+          }
+        }
+        const flushAllQuoteLists = () => flushQuoteListsAbove(-1)
+
         for (let index = 0; index < contentLines.length; index += 1) {
           const quoteLine = contentLines[index] || ''
           if (/^>\s?/.test(quoteLine) && depth < 32) {
+            flushAllQuoteLists()
             const nested: string[] = []
             while (index < contentLines.length && /^>\s?/.test(contentLines[index] || '')) {
               nested.push(contentLines[index]!.replace(/^>\s?/, ''))
@@ -959,45 +1494,96 @@ export function renderMarkdown(
             }
             index -= 1
             content.push(nestedQuote(nested, depth + 1))
-          } else if (quoteLine.trim()) {
-            consumeRenderToken(links)
-            content.push(
-              inline('p', parseInline(quoteLine, links, theme, linkMode), { margin: '0 0 8px' }),
-            )
+          } else {
+            const parsedList = parseListLine(quoteLine)
+            if (parsedList) {
+              const { type, indent, start, item } = parsedList
+              flushQuoteListsAbove(indent)
+              const top = quoteLists[quoteLists.length - 1]
+              if (!top) {
+                quoteLists.push({
+                  type,
+                  indent,
+                  start,
+                  startLine,
+                  endLine,
+                  items: [item],
+                })
+              } else if (top.indent === indent) {
+                if (top.type === type) {
+                  top.items.push(item)
+                } else {
+                  const list = quoteLists.pop()!
+                  const listHtml = renderListNode(list, true)
+                  if (!quoteLists.length || !appendChildList(quoteLists, list, listHtml)) {
+                    content.push(listHtml)
+                  }
+                  quoteLists.push({
+                    type,
+                    indent,
+                    start,
+                    startLine,
+                    endLine,
+                    items: [item],
+                  })
+                }
+              } else if (top.indent < indent) {
+                quoteLists.push({
+                  type,
+                  indent,
+                  start,
+                  startLine,
+                  endLine,
+                  items: [item],
+                })
+              } else {
+                flushAllQuoteLists()
+                quoteLists.push({
+                  type,
+                  indent,
+                  start,
+                  startLine,
+                  endLine,
+                  items: [item],
+                })
+              }
+            } else if (quoteLine.trim()) {
+              flushAllQuoteLists()
+              consumeRenderToken(links)
+              content.push(
+                inline(
+                  'p',
+                  reading
+                    ? keepEnding(parseInline(quoteLine, links, theme, linkMode))
+                    : parseInline(quoteLine, links, theme, linkMode),
+                  {
+                    margin: reading && index === contentLines.length - 1 ? '0' : '0 0 8px',
+                  },
+                ),
+              )
+            } else {
+              flushAllQuoteLists()
+            }
           }
         }
+        flushAllQuoteLists()
         return renderQuote(content.join(''), renderContext)
       }
-      html += nestedQuote(quoteLines, 1)
+      pushBlock(nestedQuote(quoteLines, 1), startLine, endLine, 'blockquote')
       continue
     }
 
     if (/^(-{3,}|\*{3,})$/.test(line)) {
       flushParagraph()
       flushAllLists()
-      html += renderDivider(renderContext)
+      pushBlock(renderDivider(renderContext), lineNum, lineNum, 'hr')
       continue
     }
 
-    const task = /^(\s*)[-*+]\s+\[([ xX])]\s+(.+)$/.exec(raw)
-    const unordered = /^(\s*)[-*+]\s+(.+)$/.exec(raw)
-    const ordered = /^(\s*)\d{1,9}[.)]\s+(.+)$/.exec(raw)
-    if (task || unordered || ordered) {
-      consumeRenderToken(links)
+    const parsedList = parseListLine(raw)
+    if (parsedList) {
       flushParagraph()
-      const indent = getListIndent(raw)
-      const currentType = ordered ? 'ol' : 'ul'
-      const start = ordered ? Number.parseInt(raw.trim(), 10) : 1
-      let content: string
-      if (task) {
-        const checked = /x/i.test(task[2] ?? '')
-        content = `${checked ? '☑' : '☐'} ${task[3] ?? ''}`
-      } else {
-        content = unordered?.[2] ?? ordered?.[2] ?? ''
-      }
-      // Assign link numbers in source order, before nested children are flushed.
-      content = parseInline(content, links, theme, linkMode)
-
+      const { type: currentType, indent, start, item } = parsedList
       flushListsAbove(indent)
 
       if (!listStack.length) {
@@ -1005,7 +1591,9 @@ export function renderMarkdown(
           type: currentType,
           indent,
           start,
-          items: [{ text: content, childrenHtml: '' }],
+          startLine: lineNum,
+          endLine: lineNum,
+          items: [item],
         })
       } else {
         const top = listStack[listStack.length - 1]
@@ -1014,24 +1602,28 @@ export function renderMarkdown(
             type: currentType,
             indent,
             start,
-            items: [{ text: content, childrenHtml: '' }],
+            startLine: lineNum,
+            endLine: lineNum,
+            items: [item],
           })
         } else if (top.indent === indent) {
           if (top.type === currentType) {
-            top.items.push({ text: content, childrenHtml: '' })
+            top.endLine = lineNum
+            top.items.push(item)
           } else {
             const list = listStack.pop()!
-            const listHtml = renderListNode(list)
-            if (listStack.length) {
-              appendChildList(listHtml)
-            } else {
-              html += listHtml
+            const isNested = listStack.length > 0
+            const listHtml = renderListNode(list, isNested)
+            if (!isNested || !appendChildList(listStack, list, listHtml)) {
+              pushBlock(listHtml, list.startLine, list.endLine, 'list')
             }
             listStack.push({
               type: currentType,
               indent,
               start,
-              items: [{ text: content, childrenHtml: '' }],
+              startLine: lineNum,
+              endLine: lineNum,
+              items: [item],
             })
           }
         } else if (top.indent < indent) {
@@ -1039,7 +1631,9 @@ export function renderMarkdown(
             type: currentType,
             indent,
             start,
-            items: [{ text: content, childrenHtml: '' }],
+            startLine: lineNum,
+            endLine: lineNum,
+            items: [item],
           })
         } else {
           flushAllLists()
@@ -1047,7 +1641,9 @@ export function renderMarkdown(
             type: currentType,
             indent,
             start,
-            items: [{ text: content, childrenHtml: '' }],
+            startLine: lineNum,
+            endLine: lineNum,
+            items: [item],
           })
         }
       }
@@ -1055,10 +1651,14 @@ export function renderMarkdown(
     }
 
     flushAllLists()
-    paragraph.push(line)
+    if (reading && !paragraph.length) {
+      pause = i >= 3 && !lines[i - 1]?.trim() && !lines[i - 2]?.trim()
+    }
+    paragraph.push({ text: line, line: lineNum })
   }
 
-  if (fence) flushCode()
+  flushPhotos()
+  if (fence) flushCode(lines.length)
   flushParagraph()
   flushAllLists()
 
@@ -1077,19 +1677,24 @@ export function renderMarkdown(
       )
       .join('')
     if (linkItems) {
-      html += inline(
-        'section',
-        inline('p', '参考链接', {
-          margin: '0 0 9px',
-          color: theme.color,
-          fontSize: '14px',
-          fontWeight: '700',
-        }) + linkItems,
-        {
-          margin: '28px 0 0',
-          padding: '12px 0 0',
-          borderTop: `1px solid ${theme.border}`,
-        },
+      pushBlock(
+        inline(
+          'section',
+          inline('p', '参考链接', {
+            margin: '0 0 9px',
+            color: theme.color,
+            fontSize: '14px',
+            fontWeight: '700',
+          }) + linkItems,
+          {
+            margin: humanist ? `28px ${edge}px 0` : '28px 0 0',
+            padding: '12px 0 0',
+            borderTop: `1px solid ${theme.border}`,
+          },
+        ),
+        lines.length,
+        lines.length,
+        'footnotes',
       )
     }
   }
@@ -1110,40 +1715,73 @@ export function renderMarkdown(
         ),
       )
       .join('')
-    html += inline(
-      'section',
-      inline('p', '注释', {
-        margin: '0 0 9px',
-        color: theme.color,
-        fontSize: '14px',
-        fontWeight: '700',
-      }) + footnoteItems,
-      {
-        margin: '20px 0 0',
-        padding: '12px 0 0',
-        borderTop: `1px solid ${theme.border}`,
-      },
+    const prevAnchor = anchors[anchors.length - 1]
+    const minLine = prevAnchor ? prevAnchor.endLine : 1
+    const fnStartLine = Math.max(minLine, firstFootnoteLine || lines.length)
+    const fnEndLine = Math.max(fnStartLine, lastFootnoteLine || lines.length)
+    pushBlock(
+      inline(
+        'section',
+        inline('p', '注释', {
+          margin: '0 0 9px',
+          color: theme.color,
+          fontSize: '14px',
+          fontWeight: '700',
+        }) + footnoteItems,
+        {
+          margin: humanist ? `20px ${edge}px 0` : '20px 0 0',
+          padding: '12px 0 0',
+          borderTop: `1px solid ${theme.border}`,
+        },
+      ),
+      fnStartLine,
+      fnEndLine,
+      'footnotes',
     )
   }
 
   const pageMargin = Number(theme.pageMargin ?? 0)
   const hasPagePadding = Number.isFinite(pageMargin) && pageMargin > 0
-  if (coverRendered || html.trim()) html += renderEndMark(renderContext)
+  if (coverRendered || html.trim()) {
+    const endMarkHtml = renderEndMark(renderContext)
+    if (endMarkHtml) pushBlock(endMarkHtml, lines.length, lines.length, 'endMark')
+  }
 
   const body = inline(
     'section',
     html || inline('p', '开始输入 Markdown，右侧会实时预览。', paragraphStyle(theme)),
     {
       color: theme.color,
-      fontFamily: theme.fontFamily,
+      fontFamily: readingFont(theme),
       background: theme.canvas,
-      padding: hasPagePadding ? `18px ${pageMargin}px` : theme.canvas ? '18px' : undefined,
-      borderRadius: theme.canvas ? '8px' : undefined,
+      padding: humanist
+        ? '18px 0'
+        : hasPagePadding
+          ? `18px ${pageMargin}px`
+          : theme.canvas
+            ? '18px'
+            : undefined,
+      borderRadius: !humanist && theme.canvas ? '8px' : undefined,
+      overflowWrap: humanist ? 'break-word' : undefined,
+      wordBreak: humanist ? 'break-word' : undefined,
+      letterSpacing: humanist ? theme.letterSpacing : undefined,
       fontSize: `${theme.fontSize || 16}px`,
       lineHeight: themeLineHeight(theme, 1.8),
     },
   )
   if (body.length > MARKDOWN_RENDER_LIMITS.htmlChars)
     throw new MarkdownRenderLimitError('生成 HTML 超过 4 Mi 个字符')
-  return leafify ? leafifyHtml(body) : body
+  return {
+    html: leafify ? leafifyHtml(body) : body,
+    anchors,
+  }
+}
+
+export function renderMarkdown(
+  markdown: string,
+  theme: ThemeBase,
+  codeTheme: CodeTheme = codeThemes.paper!,
+  options: RenderMarkdownOptions = {},
+): string {
+  return renderMarkdownWithMap(markdown, theme, codeTheme, options).html
 }

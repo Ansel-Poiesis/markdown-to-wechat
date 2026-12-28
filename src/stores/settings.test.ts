@@ -3,7 +3,7 @@ import { createPinia, disposePinia, setActivePinia, type Pinia } from 'pinia'
 import { nextTick } from 'vue'
 import { getSSRHandler, setSSRHandler } from '@vueuse/core'
 import { MAGAZINE_DEFAULTS } from '@/config/themes'
-import { useSettingsStore } from '@/stores/settings'
+import { DEFAULT_COLOR_PRESETS, useSettingsStore } from '@/stores/settings'
 
 describe('settings store', () => {
   let pinia: Pinia
@@ -35,6 +35,47 @@ describe('settings store', () => {
     return useSettingsStore()
   }
 
+  it('reloads reading presets and preserves manual font size on older themes', async () => {
+    const store = useSettingsStore()
+    store.applyStylePreset('shuye')
+    await nextTick()
+    const restored = reloadSettings()
+    expect(restored.activeStylePreset).toBe('shuye')
+    expect(restored.fontSize).toBe(17)
+    expect(restored.pageMargin).toBe(16)
+    restored.applyStylePreset('duizhao')
+    expect(restored.fontSize).toBe(16)
+    expect(restored.fontFamilyKey).toBe('sans')
+    restored.fontSize = 18
+    restored.applyStylePreset('renwen')
+    expect(restored.fontSize).toBe(18)
+  })
+
+  it.each(['null', '{}', '"legacy"', '17'])('recovers color settings stored as %s', async (raw) => {
+    localStorage.setItem('wechat-md-color-presets', raw)
+    localStorage.setItem('wechat-md-color-history', raw)
+    const store = useSettingsStore()
+    expect(store.colorPresets).toEqual(DEFAULT_COLOR_PRESETS)
+    expect(store.colorHistory).toEqual([])
+    store.updateColorPreset('accent', 0, '#abcdef')
+    store.rememberColor('#ABCDEF')
+    await nextTick()
+    const reloaded = reloadSettings()
+    expect(reloaded.colorPresets.accent[0]).toBe('#abcdef')
+    expect(reloaded.colorHistory).toEqual(['#abcdef'])
+  })
+
+  it('retains valid color entries when neighboring entries have invalid shapes', () => {
+    localStorage.setItem('wechat-md-color-presets', '{"text":["#AABBCC",42,null],"accent":{}}')
+    localStorage.setItem('wechat-md-color-history', '[{},null,"#ABCDEF","old"]')
+    const store = useSettingsStore()
+    expect(store.colorPresets.text).toEqual(['#aabbcc', ...DEFAULT_COLOR_PRESETS.text.slice(1)])
+    expect(store.colorPresets.accent).toEqual(DEFAULT_COLOR_PRESETS.accent)
+    expect(store.colorHistory).toEqual(['#abcdef'])
+    store.rememberColor('#abcdef')
+    expect(store.colorHistory).toEqual(['#abcdef'])
+  })
+
   it('rejects persisted color values that could escape generated style attributes', () => {
     localStorage.setItem('wechat-md-text-color', '"><img src=x onerror=alert(1)>')
     localStorage.setItem('wechat-md-accent', 'url(https://attacker.example/x)')
@@ -44,6 +85,61 @@ describe('settings store', () => {
     expect(store.textColor).toBe(MAGAZINE_DEFAULTS.textColor)
     expect(store.accentColor).toBe(MAGAZINE_DEFAULTS.accentColor)
   })
+
+  it('rejects CSS declaration injection in underlineMode and normalizes invalid enums', () => {
+    localStorage.setItem('wechat-md-underline-mode', 'solid;display:none;z-index:99999')
+    localStorage.setItem('wechat-md-bold-mode', 'color;background:url(https://evil.test/x)')
+    localStorage.setItem('wechat-md-h1-mode', 'invalid-h1')
+    localStorage.setItem('wechat-md-h2-mode', 'invalid-h2')
+    localStorage.setItem('wechat-md-h3-mode', 'invalid-h3')
+    localStorage.setItem('wechat-md-h4-mode', 'invalid-h4')
+    localStorage.setItem('wechat-md-heading-mode', 'invalid-heading')
+    localStorage.setItem('wechat-md-quote-mode', 'invalid-quote')
+    localStorage.setItem('wechat-md-quote-mode2', 'invalid-quote2')
+    localStorage.setItem('wechat-md-style-preset', 'nonexistent-theme')
+    localStorage.setItem('wechat-md-component-cover', 'evil-cover')
+    localStorage.setItem('wechat-md-component-section', 'evil-section')
+    localStorage.setItem('wechat-md-component-quote', 'evil-quote')
+    localStorage.setItem('wechat-md-component-unordered-list', 'evil-ul')
+    localStorage.setItem('wechat-md-component-ordered-list', 'evil-ol')
+    localStorage.setItem('wechat-md-component-table', 'evil-table')
+    localStorage.setItem('wechat-md-component-toc', 'evil-toc')
+    localStorage.setItem('wechat-md-component-end-mark', 'evil-end')
+
+    const store = useSettingsStore()
+
+    expect(store.underlineMode).toBe(MAGAZINE_DEFAULTS.underlineMode)
+    expect(store.boldMode).toBe(MAGAZINE_DEFAULTS.boldMode)
+    expect(store.h1Mode).toBe(MAGAZINE_DEFAULTS.h1Mode)
+    expect(store.h2Mode).toBe(MAGAZINE_DEFAULTS.h2Mode)
+    expect(store.h3Mode).toBe(MAGAZINE_DEFAULTS.h3Mode)
+    expect(store.h4Mode).toBe(MAGAZINE_DEFAULTS.h4Mode)
+    expect(store.headingMode).toBe(MAGAZINE_DEFAULTS.headingMode)
+    expect(store.quoteMode).toBe(MAGAZINE_DEFAULTS.quoteMode)
+    expect(store.quoteMode2).toBe(MAGAZINE_DEFAULTS.quoteMode2)
+    expect(store.activeStylePreset).toBe('qiuhe')
+    expect(store.componentCover).toBe('')
+    expect(store.componentSection).toBe('')
+    expect(store.componentQuote).toBe('')
+    expect(store.componentUnorderedList).toBe('')
+    expect(store.componentOrderedList).toBe('')
+    expect(store.componentTable).toBe('')
+    expect(store.componentTocMode).toBe('theme')
+    expect(store.componentEndMarkMode).toBe('theme')
+  })
+
+  it.each(['{corrupted-json', '[#123', '{"text": [', 'undefined'])(
+    'recovers silently when colorHistory or colorPresets contains malformed JSON %s',
+    (malformed) => {
+      localStorage.setItem('wechat-md-color-history', malformed)
+      localStorage.setItem('wechat-md-color-presets', malformed)
+
+      expect(() => useSettingsStore()).not.toThrow()
+      const store = useSettingsStore()
+      expect(store.colorHistory).toEqual([])
+      expect(store.colorPresets).toEqual(DEFAULT_COLOR_PRESETS)
+    },
+  )
 
   it('completes the migration on a fresh install before a later Agent margin of 24', async () => {
     const store = useSettingsStore()

@@ -6,6 +6,16 @@ import {
 } from './feedback-protocol'
 
 export const FEEDBACK_EMAIL = 'callansel@agent.qq.com'
+export const MAX_FEEDBACK_RESPONSE_BYTES = 64 * 1024
+export const FEEDBACK_SUBMIT_COOLDOWN_MS = 5_000
+
+let lastFeedbackSubmitAt = 0
+let feedbackSubmitting = false
+
+export function resetFeedbackCooldown(): void {
+  lastFeedbackSubmitAt = 0
+  feedbackSubmitting = false
+}
 
 export {
   createFeedbackId,
@@ -44,53 +54,120 @@ export function buildFeedbackFormData(payload: FeedbackPayload): FormData {
   return data
 }
 
-export async function submitFeedback(payload: FeedbackPayload): Promise<FeedbackDelivery> {
-  payload = prepareFeedbackPayload(payload)
-  const endpoint = resolveFeedbackEndpoint()
-  if (endpoint) {
-    const controller = new AbortController()
-    const timeout = window.setTimeout(() => controller.abort(), 12_000)
+async function readBoundedResponseJson(
+  response: Response,
+  maxBytes = MAX_FEEDBACK_RESPONSE_BYTES,
+): Promise<{
+  accepted?: boolean
+  error?: string
+  message?: string
+  success?: boolean | string
+} | null> {
+  const headerLength = Number(response.headers?.get?.('content-length'))
+  if (Number.isFinite(headerLength) && headerLength > maxBytes) {
+    void response.body?.cancel?.().catch(() => undefined)
+    throw new Error('反馈服务响应过大，请稍后重试')
+  }
+
+  let text = ''
+  if (response.body && typeof response.body.getReader === 'function') {
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let totalBytes = 0
     try {
-      const formSubmit = new URL(endpoint).hostname === 'formsubmit.co'
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: formSubmit
-          ? { Accept: 'application/json' }
-          : { 'Content-Type': 'application/json' },
-        body: formSubmit
-          ? buildFeedbackFormData(payload)
-          : JSON.stringify({ product: 'markdown-to-wechat', ...payload }),
-        credentials: 'omit',
-        redirect: 'error',
-        signal: controller.signal,
-      })
-      const result = (await response.json().catch(() => null)) as {
-        accepted?: boolean
-        error?: string
-        message?: string
-        success?: boolean | string
-      } | null
-      if (!response.ok) {
-        throw new Error(result?.error || `反馈服务暂时不可用（${response.status}）`)
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        totalBytes += value.byteLength
+        if (totalBytes > maxBytes) {
+          void reader.cancel().catch(() => undefined)
+          throw new Error('反馈服务响应过大，请稍后重试')
+        }
+        text += decoder.decode(value, { stream: true })
       }
-      if (formSubmit && String(result?.success) !== 'true') {
-        throw new Error(result?.message || '反馈服务暂时不可用')
-      }
-      if (!formSubmit && result?.accepted !== true)
-        throw new Error('反馈服务未确认接收，请稍后重试')
-      return 'endpoint'
+      text += decoder.decode()
     } finally {
-      window.clearTimeout(timeout)
+      void reader.cancel().catch(() => undefined)
+    }
+  } else {
+    text = await response.text()
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new Error('反馈服务响应过大，请稍后重试')
     }
   }
 
-  const mailto = buildFeedbackMailto(payload)
-  if (window.electronAPI?.openFeedbackEmail) {
-    await window.electronAPI.openFeedbackEmail(mailto)
-  } else {
-    window.location.assign(mailto)
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return parsed && typeof parsed === 'object'
+      ? (parsed as {
+          accepted?: boolean
+          error?: string
+          message?: string
+          success?: boolean | string
+        })
+      : null
+  } catch {
+    return null
   }
-  return 'email'
+}
+
+export async function submitFeedback(payload: FeedbackPayload): Promise<FeedbackDelivery> {
+  payload = prepareFeedbackPayload(payload)
+  const endpoint = resolveFeedbackEndpoint()
+
+  const now = Date.now()
+  if (
+    feedbackSubmitting ||
+    (lastFeedbackSubmitAt > 0 && now - lastFeedbackSubmitAt < FEEDBACK_SUBMIT_COOLDOWN_MS)
+  ) {
+    throw new Error('提交过于频繁，请 5 秒后再试')
+  }
+  feedbackSubmitting = true
+  lastFeedbackSubmitAt = now
+
+  try {
+    if (endpoint) {
+      const controller = new AbortController()
+      const timeout = window.setTimeout(() => controller.abort(), 12_000)
+      try {
+        const formSubmit = new URL(endpoint).hostname === 'formsubmit.co'
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: formSubmit
+            ? { Accept: 'application/json' }
+            : { 'Content-Type': 'application/json' },
+          body: formSubmit
+            ? buildFeedbackFormData(payload)
+            : JSON.stringify({ product: 'markdown-to-wechat', ...payload }),
+          credentials: 'omit',
+          redirect: 'error',
+          signal: controller.signal,
+        })
+        const result = await readBoundedResponseJson(response)
+        if (!response.ok) {
+          throw new Error(result?.error || `反馈服务暂时不可用（${response.status}）`)
+        }
+        if (formSubmit && String(result?.success) !== 'true') {
+          throw new Error(result?.message || '反馈服务暂时不可用')
+        }
+        if (!formSubmit && result?.accepted !== true)
+          throw new Error('反馈服务未确认接收，请稍后重试')
+        return 'endpoint'
+      } finally {
+        window.clearTimeout(timeout)
+      }
+    }
+
+    const mailto = buildFeedbackMailto(payload)
+    if (window.electronAPI?.openFeedbackEmail) {
+      await window.electronAPI.openFeedbackEmail(mailto)
+    } else {
+      window.location.assign(mailto)
+    }
+    return 'email'
+  } finally {
+    feedbackSubmitting = false
+  }
 }
 
 function resolveFeedbackEndpoint(): string | null {

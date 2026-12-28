@@ -19,31 +19,90 @@ const request = {
   reasoningEffort: 'low',
 }
 
-function harness(body = stream) {
+function harness(body = stream, options = {}) {
   const handles = new Map()
   const events = new Map()
+  const appEvents = new Map()
   const windowEvents = new Map()
+  const loadedUrls = []
+  const loadedFiles = []
+  let devToolsOpened = false
+  let quitCalled = false
+  let restored = false
+  let focused = false
+  let permissionRequestHandler
+  let permissionCheckHandler
+  let headersReceivedHandler
   const openExternal = vi.fn(async () => undefined)
   const fetch = vi.fn(async () => new Response(body))
+
+  const mockSession = {
+    setPermissionRequestHandler: vi.fn((fn) => {
+      permissionRequestHandler = fn
+    }),
+    setPermissionCheckHandler: vi.fn((fn) => {
+      permissionCheckHandler = fn
+    }),
+    webRequest: {
+      onHeadersReceived: vi.fn((fn) => {
+        headersReceivedHandler = fn
+      }),
+    },
+  }
+
   const webContents = {
     mainFrame: { url: pathToFileURL(join(directory, '../dist/index.html')).href },
+    session: mockSession,
     getURL() {
       return this.mainFrame.url
     },
     isDestroyed: () => false,
     send: vi.fn(),
+    openDevTools: vi.fn(() => {
+      devToolsOpened = true
+    }),
     setWindowOpenHandler: vi.fn(),
     on: (name, handler) => windowEvents.set(name, handler),
   }
   class BrowserWindow {
     webContents = webContents
-    loadFile() {}
+    loadFile(file) {
+      loadedFiles.push(file)
+      webContents.mainFrame.url = pathToFileURL(file).href
+    }
+    loadURL(url) {
+      loadedUrls.push(url)
+      webContents.mainFrame.url = url
+    }
+    isDestroyed() {
+      return false
+    }
+    isMinimized() {
+      return true
+    }
+    restore() {
+      restored = true
+    }
+    focus() {
+      focused = true
+    }
     on() {}
   }
+
+  const singleLockReturn = options.singleInstanceLock ?? true
   const electron = {
-    // oxlint-disable-next-line unicorn/no-thenable -- Synchronous Electron lifecycle mock.
-    app: { whenReady: () => ({ then: (callback) => callback() }), on() {} },
+    app: {
+      isPackaged: options.isPackaged ?? true,
+      requestSingleInstanceLock: vi.fn(() => singleLockReturn),
+      quit: vi.fn(() => {
+        quitCalled = true
+      }),
+      // oxlint-disable-next-line unicorn/no-thenable -- Synchronous Electron lifecycle mock.
+      whenReady: () => ({ then: (callback) => callback() }),
+      on: (name, handler) => appEvents.set(name, handler),
+    },
     BrowserWindow,
+    session: { defaultSession: mockSession },
     ipcMain: {
       handle: (name, handler) => handles.set(name, handler),
       on: (name, handler) => events.set(name, handler),
@@ -53,8 +112,9 @@ function harness(body = stream) {
   runInNewContext(source, {
     require: (name) => (name === 'electron' ? electron : realRequire(name)),
     __dirname: directory,
-    process: { env: { MIMO_API_KEY: 'mock-key' }, platform: 'win32' },
+    process: { env: { MIMO_API_KEY: 'mock-key', ...options.env }, platform: 'win32' },
     URL,
+    Date,
     AbortController,
     TextDecoder,
     DOMException,
@@ -65,10 +125,40 @@ function harness(body = stream) {
   return {
     handles,
     events,
+    appEvents,
     windowEvents,
     fetch,
     openExternal,
     webContents,
+    mockSession,
+    electron,
+    get loadedUrls() {
+      return loadedUrls
+    },
+    get loadedFiles() {
+      return loadedFiles
+    },
+    get devToolsOpened() {
+      return devToolsOpened
+    },
+    get quitCalled() {
+      return quitCalled
+    },
+    get restored() {
+      return restored
+    },
+    get focused() {
+      return focused
+    },
+    get permissionRequestHandler() {
+      return permissionRequestHandler
+    },
+    get permissionCheckHandler() {
+      return permissionCheckHandler
+    },
+    get headersReceivedHandler() {
+      return headersReceivedHandler
+    },
     trusted: { sender: webContents, senderFrame: webContents.mainFrame },
   }
 }
@@ -107,13 +197,129 @@ describe('Electron trust boundary red team (mock OS/network)', () => {
     ).rejects.toThrow()
     expect(app.openExternal).not.toHaveBeenCalled()
   })
-  it('allows only subject/body on the fixed feedback recipient', async () => {
+  it('allows only subject/body on the fixed feedback recipient and enforces cooldown', async () => {
+    vi.useFakeTimers()
     const app = harness()
-    await app.handles.get('feedback:open-email')(
-      app.trusted,
-      'mailto:callansel@agent.qq.com?subject=feedback&body=hello',
+    const mailto = 'mailto:callansel@agent.qq.com?subject=feedback&body=hello'
+    await app.handles.get('feedback:open-email')(app.trusted, mailto)
+    expect(app.openExternal).toHaveBeenCalledTimes(1)
+
+    await expect(app.handles.get('feedback:open-email')(app.trusted, mailto)).rejects.toThrow('频繁')
+    expect(app.openExternal).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(5_001)
+    await app.handles.get('feedback:open-email')(app.trusted, mailto)
+    expect(app.openExternal).toHaveBeenCalledTimes(2)
+  })
+  it('ignores VITE_DEV_SERVER_URL in packaged mode and never grants IPC to injected origins', () => {
+    const app = harness(stream, {
+      isPackaged: true,
+      env: { VITE_DEV_SERVER_URL: 'http://127.0.0.1:5173/' },
+    })
+    expect(app.loadedUrls).toEqual([])
+    expect(app.loadedFiles).toHaveLength(1)
+    expect(app.devToolsOpened).toBe(false)
+    expect(() =>
+      app.handles.get('mimo:status')({
+        sender: app.webContents,
+        senderFrame: { url: 'http://127.0.0.1:5173/' },
+      }),
+    ).toThrow()
+  })
+  it.each([
+    'https://evil-attacker.test/',
+    'http://192.168.1.20:5173/',
+    'https://localhost:5173/',
+    'http://user:pass@localhost:5173/',
+    'file:///C:/evil.html',
+    'not-a-url',
+  ])('rejects non-loopback or non-http VITE_DEV_SERVER_URL in unpackaged mode: %s', (badUrl) => {
+    const app = harness(stream, {
+      isPackaged: false,
+      env: { VITE_DEV_SERVER_URL: badUrl },
+    })
+    expect(app.loadedUrls).toEqual([])
+    expect(app.loadedFiles).toHaveLength(1)
+    expect(app.devToolsOpened).toBe(false)
+    expect(() =>
+      app.handles.get('mimo:status')({
+        sender: app.webContents,
+        senderFrame: { url: badUrl },
+      }),
+    ).toThrow()
+  })
+  it('allows loopback http VITE_DEV_SERVER_URL only when unpackaged', () => {
+    const app = harness(stream, {
+      isPackaged: false,
+      env: { VITE_DEV_SERVER_URL: 'http://127.0.0.1:5173/' },
+    })
+    expect(app.loadedUrls).toEqual(['http://127.0.0.1:5173/'])
+    expect(app.devToolsOpened).toBe(true)
+    expect(app.handles.get('mimo:status')(app.trusted)).toEqual({ configured: true })
+  })
+  it('enforces single-instance lock and focuses main window on second-instance', () => {
+    const blocked = harness(stream, { singleInstanceLock: false })
+    expect(blocked.quitCalled).toBe(true)
+    expect(blocked.loadedFiles).toEqual([])
+
+    const primary = harness(stream, { singleInstanceLock: true })
+    expect(primary.quitCalled).toBe(false)
+    primary.appEvents.get('second-instance')()
+    expect(primary.restored).toBe(true)
+    expect(primary.focused).toBe(true)
+  })
+  it('registers setPermissionCheckHandler, real HTTP CSP onHeadersReceived, and web-contents-created guards', () => {
+    const app = harness(stream, { isPackaged: true })
+    expect(app.mockSession.setPermissionCheckHandler).toHaveBeenCalled()
+    expect(app.permissionCheckHandler()).toBe(false)
+
+    const permCallback = vi.fn()
+    app.permissionRequestHandler({}, 'media', permCallback)
+    expect(permCallback).toHaveBeenCalledWith(false)
+
+    expect(app.mockSession.webRequest.onHeadersReceived).toHaveBeenCalled()
+    let injectedHeaders
+    app.headersReceivedHandler(
+      { responseHeaders: { 'content-security-policy': ["default-src *"], 'X-Test': ['1'] } },
+      ({ responseHeaders }) => {
+        injectedHeaders = responseHeaders
+      },
     )
-    expect(app.openExternal).toHaveBeenCalledOnce()
+    expect(injectedHeaders['content-security-policy']).toBeUndefined()
+    expect(injectedHeaders['X-Test']).toEqual(['1'])
+    const csp = injectedHeaders['Content-Security-Policy'][0]
+    expect(csp).toContain("frame-ancestors 'none'")
+    expect(csp).not.toContain('ws:')
+    expect(csp).not.toContain('wss:')
+
+    // Secondary webContents created via web-contents-created gets full guard suite
+    const secondaryEvents = new Map()
+    let secondaryOpenHandler
+    const secondaryContents = {
+      session: {
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
+        webRequest: { onHeadersReceived: vi.fn() },
+      },
+      setWindowOpenHandler: vi.fn((fn) => {
+        secondaryOpenHandler = fn
+      }),
+      on: (name, fn) => secondaryEvents.set(name, fn),
+    }
+    app.appEvents.get('web-contents-created')({}, secondaryContents)
+    const preventWebview = vi.fn()
+    secondaryEvents.get('will-attach-webview')({ preventDefault: preventWebview })
+    expect(preventWebview).toHaveBeenCalledOnce()
+
+    const preventNav = vi.fn()
+    secondaryEvents.get('will-navigate')({ preventDefault: preventNav }, 'https://attacker.invalid/')
+    expect(preventNav).toHaveBeenCalledOnce()
+
+    // External window open allows https: only and denies plaintext http:
+    expect(secondaryOpenHandler({ url: 'http://insecure.example/' })).toEqual({ action: 'deny' })
+    expect(app.openExternal).not.toHaveBeenCalled()
+    expect(secondaryOpenHandler({ url: 'https://docs.example/guide' })).toEqual({ action: 'deny' })
+    expect(app.openExternal).toHaveBeenCalledWith('https://docs.example/guide')
   })
   it('bounds model cost parameters before calling the provider', async () => {
     const app = harness()
@@ -140,6 +346,47 @@ describe('Electron trust boundary red team (mock OS/network)', () => {
       expect.objectContaining({ redirect: 'error', credentials: 'omit' }),
     )
   })
+  it('coalesces a burst into count-only progress for the requesting renderer', async () => {
+    vi.useFakeTimers()
+    const app = harness(
+      'data: {"choices":[{"delta":{"content":"正文"}}]}\n'.repeat(1000) + 'data: [DONE]\n',
+    )
+    expect(await app.handles.get('mimo:format')(app.trusted, request)).toBe('正文'.repeat(1000))
+    expect(app.webContents.send.mock.calls).toEqual([
+      ['mimo:progress', { requestId: request.requestId, characters: 2 }],
+      ['mimo:progress', { requestId: request.requestId, characters: 2000 }],
+    ])
+  })
+  it.each([true, false])(
+    'removes the filtered preload progress listener after settlement (%s)',
+    async (success) => {
+      let api
+      const ipcRenderer = {
+        on: vi.fn(),
+        removeListener: vi.fn(),
+        invoke: vi.fn(async () => {
+          const listener = ipcRenderer.on.mock.calls[0][1]
+          listener({}, { requestId: 'other', characters: 10 })
+          listener({}, { requestId: request.requestId, characters: 2 })
+          if (!success) throw new Error('cancelled')
+          return '正文'
+        }),
+      }
+      runInNewContext(readFileSync(join(directory, 'preload.cjs'), 'utf8'), {
+        process: { platform: 'win32' },
+        require: () => ({
+          ipcRenderer,
+          contextBridge: { exposeInMainWorld: (_, value) => { api = value } },
+        }),
+      })
+      const notify = vi.fn()
+      const result = api.formatMimo(request, notify)
+      if (success) await expect(result).resolves.toBe('正文')
+      else await expect(result).rejects.toThrow('cancelled')
+      expect(notify.mock.calls).toEqual([[2]])
+      expect(ipcRenderer.removeListener.mock.calls).toEqual(ipcRenderer.on.mock.calls)
+    },
+  )
   it('rejects a malformed partial stream followed by DONE', async () => {
     const app = harness(
       'data: {"choices":[{"delta":{"content":"正文"}}]}\ndata: broken\ndata: [DONE]\n',
@@ -189,9 +436,52 @@ describe('Electron trust boundary red team (mock OS/network)', () => {
     'mailto:callansel@agent.qq.com?subject=ok%0D%0ABcc%3Aattacker%40example.com',
     'mailto:callansel@agent.qq.com?subject=one&subject=two',
     'mailto:attacker@example.com?body=private',
+    'mailto:callansel@agent.qq.com?subject=ok%00injected&body=hi',
+    'mailto:callansel@agent.qq.com?subject=ok&body=hi%00injected',
   ])('rejects alternate mail recipient/header ambiguity: %s', async (mailto) => {
     const app = harness()
     await expect(app.handles.get('feedback:open-email')(app.trusted, mailto)).rejects.toThrow()
     expect(app.openExternal).not.toHaveBeenCalled()
+  })
+  it('ignores malformed external URLs in setWindowOpenHandler and non-string endpoints', async () => {
+    const app = harness()
+    const handler = app.webContents.setWindowOpenHandler.mock.calls[0][0]
+    expect(handler({ url: 'http://[malformed' })).toEqual({ action: 'deny' })
+    expect(handler({ url: 'http://plain-http.example/' })).toEqual({ action: 'deny' })
+    expect(app.openExternal).not.toHaveBeenCalled()
+    await expect(
+      app.handles.get('mimo:format')(app.trusted, {
+        ...request,
+        endpoint: { toString: () => 'https://api.xiaomimimo.com/v1/chat/completions' },
+      }),
+    ).rejects.toThrow()
+    expect(app.fetch).not.toHaveBeenCalled()
+  })
+  it('guards preload formatMimo and cancelMimo against missing callbacks or non-object payloads', async () => {
+    let api
+    const listeners = []
+    const ipcRenderer = {
+      on: (_ch, fn) => listeners.push(fn),
+      removeListener: (_ch, fn) => {
+        const idx = listeners.indexOf(fn)
+        if (idx >= 0) listeners.splice(idx, 1)
+      },
+      invoke: vi.fn(async () => {
+        for (const fn of listeners) fn({}, { requestId: request.requestId, characters: 3 })
+        return '正文'
+      }),
+      send: vi.fn(),
+    }
+    runInNewContext(readFileSync(join(directory, 'preload.cjs'), 'utf8'), {
+      process: { platform: 'win32' },
+      require: () => ({
+        ipcRenderer,
+        contextBridge: { exposeInMainWorld: (_, value) => { api = value } },
+      }),
+    })
+    await expect(api.formatMimo(request, undefined)).resolves.toBe('正文')
+    await expect(api.formatMimo(null, () => {})).resolves.toBe('正文')
+    api.cancelMimo(123)
+    expect(ipcRenderer.send).not.toHaveBeenCalled()
   })
 })

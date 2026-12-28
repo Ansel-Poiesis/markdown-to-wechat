@@ -1,38 +1,53 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
-import { useClipboard } from '@/composables/useClipboard'
 import AppIcon from '@/components/ui/AppIcon.vue'
-import type { WarningItem, MarkdownStats } from '@/types'
+import type { MarkdownStats } from '@/types'
 
-const props = defineProps<{
-  renderedHtml: string
-  warnings: WarningItem[]
+defineProps<{
   stats: MarkdownStats
   renderError?: string
   agentControlOpen?: boolean
+  showSettingsToggle?: boolean
+  settingsOpen?: boolean
 }>()
 
-const emit = defineEmits<{ exportHtml: []; feedback: []; 'agent-control': [] }>()
+const emit = defineEmits<{
+  copyHtml: []
+  exportHtml: []
+  exportMarkdown: []
+  feedback: []
+  'agent-control': []
+  toggleSettings: []
+}>()
 
 const ui = useUiStore()
-const { copyRenderedHtml } = useClipboard()
+const moreActions = ref<HTMLDetailsElement>()
+const exportMenu = ref<HTMLDetailsElement>()
 
-const hasBlockingWarnings = computed(() => props.warnings.some((w) => w.level === 'danger'))
+function closeMenu(menu: HTMLDetailsElement | undefined, restoreFocus = false) {
+  if (!menu) return
+  menu.open = false
+  if (restoreFocus) menu.querySelector('summary')?.focus()
+}
 
-async function handleCopy() {
-  if (props.renderError) return
-  if (hasBlockingWarnings.value) {
-    ui.openModal('preflight')
-    return
+function handleDocumentClick(event: MouseEvent) {
+  const target = event.target as Node | null
+  if (exportMenu.value?.open && target && !exportMenu.value.contains(target)) {
+    exportMenu.value.open = false
   }
-  await copyRenderedHtml(props.renderedHtml)
+  if (moreActions.value?.open && target && !moreActions.value.contains(target)) {
+    moreActions.value.open = false
+  }
 }
 
-function handleExport() {
-  if (props.renderError) return
-  emit('exportHtml')
-}
+onMounted(() => {
+  document.addEventListener('click', handleDocumentClick)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', handleDocumentClick)
+})
 </script>
 
 <template>
@@ -46,7 +61,6 @@ function handleExport() {
           <h1 class="app-header__title">
             Markdown<span class="app-header__full-name"> 渲染器</span>
           </h1>
-          <span class="app-header__caption">排版工作台</span>
         </div>
       </div>
 
@@ -55,17 +69,17 @@ function handleExport() {
           <strong class="text-text font-bold text-sm">{{ stats.wordCount }}</strong>
           <span>字</span>
         </span>
-        <span class="w-px h-3 bg-border mx-2" />
+        <span class="w-px h-3.5 bg-border mx-2" aria-hidden="true" />
         <span class="flex items-center gap-1.5 tabular-nums" title="预计阅读时长">
           <strong class="text-text font-bold text-sm">{{ stats.readingMinutes }}</strong>
           <span>分钟</span>
         </span>
-        <span class="w-px h-3 bg-border mx-2" />
+        <span class="w-px h-3.5 bg-border mx-2" aria-hidden="true" />
         <span class="flex items-center gap-1.5 tabular-nums" title="标题数量">
           <strong class="text-text font-bold text-sm">{{ stats.headings }}</strong>
           <span>标题</span>
         </span>
-        <span class="w-px h-3 bg-border mx-2" />
+        <span class="w-px h-3.5 bg-border mx-2" aria-hidden="true" />
         <span class="flex items-center gap-1.5 tabular-nums" title="图片数量">
           <strong class="text-text font-bold text-sm">{{ stats.images }}</strong>
           <span>图片</span>
@@ -73,6 +87,21 @@ function handleExport() {
       </div>
 
       <div class="app-header__actions">
+        <button
+          v-if="showSettingsToggle"
+          type="button"
+          class="header-secondary-button"
+          :class="{ 'header-secondary-button--active': settingsOpen }"
+          title="排版设置"
+          aria-label="排版设置"
+          aria-haspopup="dialog"
+          :aria-expanded="Boolean(settingsOpen)"
+          @click="emit('toggleSettings')"
+        >
+          <AppIcon name="settings" :size="15" />
+          <span>设置</span>
+        </button>
+
         <button
           type="button"
           class="header-agent-button"
@@ -87,43 +116,101 @@ function handleExport() {
         </button>
         <button
           type="button"
-          class="header-icon-button"
+          class="header-icon-button header-desktop-action"
           title="提交反馈"
           aria-label="提交反馈"
           @click="emit('feedback')"
         >
-          <AppIcon name="messageSquare" :size="15" />
+          <AppIcon name="messageSquare" :size="16" />
         </button>
         <button
           type="button"
-          class="header-icon-button"
+          class="header-icon-button header-desktop-action"
           :title="ui.colorMode === 'dark' ? '切换到日间模式' : '切换到夜间模式'"
           :aria-label="ui.colorMode === 'dark' ? '切换到日间模式' : '切换到夜间模式'"
           @click="ui.toggleColorMode()"
         >
-          <AppIcon :name="ui.colorMode === 'dark' ? 'sun' : 'moon'" :size="15" />
+          <AppIcon :name="ui.colorMode === 'dark' ? 'sun' : 'moon'" :size="16" />
         </button>
-        <button
-          type="button"
-          class="header-secondary-button"
-          title="导出 HTML"
-          aria-label="导出 HTML"
-          :disabled="Boolean(renderError)"
-          @click="handleExport"
+
+        <details
+          ref="exportMenu"
+          class="header-export-menu header-desktop-action"
+          @keydown.esc.prevent="closeMenu(exportMenu, true)"
         >
-          <AppIcon name="download" :size="14" />
-          <span class="hidden sm:inline">导出</span>
-        </button>
+          <summary class="header-secondary-button header-export-menu__trigger" aria-label="导出文章" title="导出文章">
+            <AppIcon name="download" :size="15" />
+            <span>导出</span>
+            <AppIcon name="chevronDown" :size="14" />
+          </summary>
+          <div class="header-dropdown-panel" @click.capture="closeMenu(exportMenu, true)">
+            <button
+              type="button"
+              class="header-dropdown-item"
+              :disabled="Boolean(renderError)"
+              :title="renderError || '导出 HTML'"
+              @click="emit('exportHtml')"
+            >
+              <AppIcon name="download" :size="15" />导出 HTML
+            </button>
+            <button
+              type="button"
+              class="header-dropdown-item"
+              title="导出 Markdown 原稿"
+              @click="emit('exportMarkdown')"
+            >
+              <AppIcon name="fileText" :size="15" />导出 Markdown (.md)
+            </button>
+          </div>
+        </details>
+
+        <details
+          ref="moreActions"
+          class="header-more-actions"
+          @keydown.esc.prevent="closeMenu(moreActions, true)"
+        >
+          <summary class="header-more-actions__trigger" aria-label="更多操作" title="更多操作">
+            <AppIcon name="chevronDown" :size="16" />
+            <span>更多</span>
+          </summary>
+          <div class="header-dropdown-panel" @click.capture="closeMenu(moreActions, true)">
+            <button type="button" class="header-dropdown-item" @click="emit('feedback')">
+              <AppIcon name="messageSquare" :size="16" />提交反馈
+            </button>
+            <button type="button" class="header-dropdown-item" @click="ui.toggleColorMode()">
+              <AppIcon :name="ui.colorMode === 'dark' ? 'sun' : 'moon'" :size="16" />
+              {{ ui.colorMode === 'dark' ? '切换到日间模式' : '切换到夜间模式' }}
+            </button>
+            <button
+              type="button"
+              class="header-dropdown-item"
+              :disabled="Boolean(renderError)"
+              :title="renderError || '导出 HTML'"
+              @click="emit('exportHtml')"
+            >
+              <AppIcon name="download" :size="16" />导出 HTML
+            </button>
+            <button
+              type="button"
+              class="header-dropdown-item"
+              title="导出 Markdown 原稿"
+              @click="emit('exportMarkdown')"
+            >
+              <AppIcon name="fileText" :size="16" />导出 Markdown (.md)
+            </button>
+          </div>
+        </details>
+
         <button
           type="button"
           class="header-primary-button"
-          title="复制到公众号"
+          :title="renderError || '复制到公众号'"
           aria-label="复制到公众号"
           :disabled="Boolean(renderError)"
-          @click="handleCopy"
+          @click="emit('copyHtml')"
         >
-          <AppIcon name="copy" :size="14" />
-          <span class="hidden sm:inline">复制到公众号</span>
+          <AppIcon name="copy" :size="15" />
+          <span class="header-primary-button__label">复制到公众号</span>
         </button>
       </div>
     </div>
@@ -150,7 +237,7 @@ function handleExport() {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 28px;
+  gap: 24px;
 }
 
 .app-header__brand {
@@ -166,7 +253,7 @@ function handleExport() {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  border-radius: 11px;
+  border-radius: 10px;
   color: var(--color-accent);
   box-shadow: var(--shadow-inset);
 }
@@ -175,20 +262,11 @@ function handleExport() {
   min-width: 0;
 }
 
-.app-header__caption {
-  display: block;
-  margin-top: 3px;
-  color: var(--color-text-tertiary);
-  font-size: 10px;
-  letter-spacing: 0.13em;
-  line-height: 1;
-}
-
 .app-header__title {
   margin: 0;
   color: var(--color-text);
   font-size: 17px;
-  line-height: 1.15;
+  line-height: 1.2;
   font-weight: 650;
   letter-spacing: 0;
   overflow: hidden;
@@ -203,7 +281,7 @@ function handleExport() {
   justify-self: center;
   color: var(--color-text-secondary);
   padding: 8px 0;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .app-header__actions {
@@ -211,7 +289,7 @@ function handleExport() {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
 }
 
 .header-icon-button,
@@ -219,7 +297,7 @@ function handleExport() {
 .header-primary-button,
 .header-agent-button {
   height: 36px;
-  border-radius: 10px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -229,10 +307,10 @@ function handleExport() {
   flex-shrink: 0;
   white-space: nowrap;
   transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease,
-    transform 0.16s ease;
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .header-icon-button {
@@ -247,9 +325,23 @@ function handleExport() {
   padding: 0 12px;
   color: var(--color-text);
   background: var(--color-surface);
-  border: 1px solid transparent;
+  border: 1px solid var(--color-border);
   box-shadow: var(--shadow-control);
   font-weight: 550;
+  list-style: none;
+  cursor: pointer;
+}
+
+.header-secondary-button--active,
+.header-export-menu[open] > .header-export-menu__trigger {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+  background: var(--color-surface-pressed);
+  box-shadow: var(--shadow-inset-soft);
+}
+
+.header-export-menu__trigger::-webkit-details-marker {
+  display: none;
 }
 
 .header-primary-button {
@@ -257,7 +349,7 @@ function handleExport() {
   padding: 0 15px;
   color: var(--color-accent-contrast);
   background: var(--color-accent);
-  border: 1px solid transparent;
+  border: 1px solid var(--color-accent);
   box-shadow: 3px 3px 7px var(--neo-dark);
   font-weight: 600;
 }
@@ -267,7 +359,7 @@ function handleExport() {
   padding: 0 12px;
   color: var(--color-accent);
   background: var(--color-surface);
-  border: 1px solid transparent;
+  border: 1px solid var(--color-border);
   box-shadow: var(--shadow-control);
   font-weight: 600;
 }
@@ -275,6 +367,7 @@ function handleExport() {
 .header-agent-button:hover,
 .header-agent-button[aria-expanded='true'] {
   background: var(--color-surface-pressed);
+  border-color: var(--color-accent);
   box-shadow: var(--shadow-inset);
 }
 
@@ -282,11 +375,14 @@ function handleExport() {
 .header-secondary-button:hover {
   color: var(--color-text);
   background: var(--color-surface-hover);
+  border-color: var(--color-text-secondary);
 }
 
 .header-secondary-button:disabled,
 .header-primary-button:disabled {
-  opacity: 0.45;
+  background: var(--color-surface-pressed);
+  color: var(--color-text-secondary);
+  border-color: var(--color-border-subtle);
   cursor: not-allowed;
   box-shadow: none;
 }
@@ -294,13 +390,6 @@ function handleExport() {
 .header-primary-button:hover:not(:disabled) {
   background: var(--color-accent-hover);
   border-color: var(--color-accent-hover);
-}
-
-.header-icon-button:active,
-.header-secondary-button:active,
-.header-primary-button:active:not(:disabled),
-.header-agent-button:active {
-  transform: translateY(1px);
 }
 
 .header-icon-button:focus,
@@ -315,7 +404,91 @@ function handleExport() {
 .header-primary-button:focus-visible,
 .header-agent-button:focus-visible {
   outline: 2px solid var(--color-accent);
-  outline-offset: 3px;
+  outline-offset: 2px;
+}
+
+.header-export-menu {
+  position: relative;
+}
+
+.header-more-actions {
+  display: none;
+  position: relative;
+}
+
+.header-more-actions__trigger {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  list-style: none;
+  cursor: pointer;
+}
+
+.header-more-actions__trigger::-webkit-details-marker {
+  display: none;
+}
+
+.header-more-actions[open] > summary {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+  background: var(--color-surface-pressed);
+  box-shadow: var(--shadow-inset-soft);
+}
+
+.header-more-actions__trigger:focus-visible,
+.header-dropdown-item:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.header-dropdown-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  min-width: 196px;
+  padding: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.header-dropdown-item {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  transition: background-color 150ms ease;
+}
+
+.header-dropdown-item:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.header-dropdown-item:disabled {
+  color: var(--color-text-secondary);
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 @media (max-width: 1179px) {
@@ -338,12 +511,13 @@ function handleExport() {
   }
 
   .header-secondary-button,
-  .header-primary-button {
+  .header-primary-button,
+  .header-agent-button {
     padding: 0 10px;
   }
 }
 
-@media (max-width: 639px) {
+@media (max-width: 767px) {
   .app-header__inner {
     padding: 0 12px;
     gap: 8px;
@@ -352,25 +526,31 @@ function handleExport() {
     gap: 8px;
   }
   .app-header__full-name,
-  .app-header__caption,
-  .header-agent-button__label {
+  .header-agent-button__label,
+  .header-primary-button__label {
     display: none;
   }
   .app-header__title {
     font-size: 15px;
   }
   .app-header__actions {
-    gap: 4px;
+    gap: 6px;
   }
   .header-agent-button,
-  .header-secondary-button,
   .header-primary-button {
-    width: 34px;
-    min-width: 34px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
     padding: 0;
   }
-  .header-icon-button {
-    width: 30px;
+  .header-desktop-action {
+    display: none;
+  }
+  .header-more-actions {
+    display: block;
+  }
+  .header-dropdown-item {
+    min-height: 44px;
   }
 }
 

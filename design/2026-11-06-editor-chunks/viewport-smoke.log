@@ -1,0 +1,50 @@
+npm warn Unknown user config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> markdown-to-wechat@2.1.1 smoke:browser
+> node scripts/browser-smoke.mjs
+
+先构建当前源码，避免冒烟检查到旧 dist/ ...
+vite v8.1.5 building client environment for production...
+[2K
+transforming...✓ 136 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                               1.23 kB │ gzip:   0.76 kB
+dist/assets/EditorPane-Bh6vlTmk.css           2.69 kB │ gzip:   0.88 kB
+dist/assets/FeedbackModal-Dx4E6O6Z.css        4.93 kB │ gzip:   1.12 kB
+dist/assets/AgentControlPanel-CZTlB87K.css    5.24 kB │ gzip:   1.36 kB
+dist/assets/index-DTsy0Q_B.css               55.36 kB │ gzip:  11.05 kB
+dist/assets/useModalFocus-DfKafodZ.js         1.18 kB │ gzip:   0.67 kB
+dist/assets/PreflightModal-D8aTqgC-.js        3.40 kB │ gzip:   1.50 kB
+dist/assets/FeedbackModal-Bvd1hBJH.js         8.10 kB │ gzip:   3.86 kB
+dist/assets/AgentControlPanel-SEy2jsNZ.js    10.93 kB │ gzip:   4.99 kB
+dist/assets/AppIcon-nssLk0SO.js              99.02 kB │ gzip:  37.94 kB
+dist/assets/editor-core-BBsQRya8.js         245.07 kB │ gzip:  78.80 kB
+dist/assets/index-USW3rbaI.js               290.32 kB │ gzip:  92.43 kB
+dist/assets/EditorPane-C67OOukr.js          383.13 kB │ gzip: 138.69 kB
+
+✓ built in 521ms
+✓ desktop-1280x900-qiuhe
+✓ desktop-1280x900-zhujian
+✓ desktop-1280x900-songyan
+✓ desktop-1280x900-yuebai
+✓ desktop-1280x900-qingdai
+✓ desktop-1280x900-zhuzhi
+✓ desktop-1280x900-haitang
+✓ desktop-1280x900-shupian
+✓ desktop-1280x900-liujin
+✓ mobile-390x844-qiuhe
+✓ mobile-390x844-zhujian
+✓ mobile-390x844-songyan
+✓ mobile-390x844-yuebai
+✓ mobile-390x844-qingdai
+✓ mobile-390x844-zhuzhi
+✓ mobile-390x844-haitang
+✓ mobile-390x844-shupian
+✓ mobile-390x844-liujin
+✓ mobile-320x568-qiuhe
+✓ mobile-375x812-qiuhe
+✓ tablet-768x1024-qiuhe
+✓ desktop-1024x768-qiuhe
+✓ desktop-1920x1080-qiuhe
+23 个主题/视口组合，9 个交互检查。证据：C:\Ansel_Work\B-软件开发\markdown-to-wechat\browser-smoke

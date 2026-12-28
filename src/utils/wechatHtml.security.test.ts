@@ -37,4 +37,8 @@ describe('WeChat HTML gate red team', () => {
       validateWechatHtml('<img src="https://example.com/image.png" alt="中文图片">').valid,
     ).toBe(true)
   })
+
+  it('handles lone UTF-16 surrogates without crashing parse5', () => {
+    expect(() => validateWechatHtml('<section><p><span leaf="">a\uDC00\uDC00</span></p></section>')).not.toThrow()
+  })
 })

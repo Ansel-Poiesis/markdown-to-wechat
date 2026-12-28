@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
-import { useClipboard } from '@/composables/useClipboard'
 import { useModalFocus } from '@/composables/useModalFocus'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import type { WarningItem, PreflightCounts } from '@/types'
@@ -9,24 +8,30 @@ import type { WarningItem, PreflightCounts } from '@/types'
 const props = defineProps<{
   warnings: WarningItem[]
   counts: PreflightCounts
-  html: string
+  confirmCopy: () => Promise<boolean>
   renderError?: string
 }>()
 
 const ui = useUiStore()
-const { copyRenderedHtml } = useClipboard()
 
 const isOpen = computed(() => ui.activeModals.preflight)
 const dialog = ref<HTMLElement>()
 useModalFocus(() => Boolean(isOpen.value), dialog, close)
 
+function warningIcon(level: WarningItem['level']) {
+  if (level === 'danger') return 'alertCircle'
+  if (level === 'warn') return 'warning'
+  if (level === 'ok') return 'checkCircle'
+  return 'info'
+}
+
 function close() {
   ui.closeModal('preflight')
 }
 
-async function confirmCopy() {
+async function copyAndClose() {
   if (props.renderError) return
-  if (await copyRenderedHtml(props.html)) close()
+  if (await props.confirmCopy()) close()
 }
 </script>
 
@@ -42,20 +47,13 @@ async function confirmCopy() {
           aria-modal="true"
           aria-labelledby="preflight-title"
         >
-          <div class="flex items-start justify-between gap-4 shrink-0 px-5 pt-5 pb-4">
-            <div>
-              <p
-                class="text-[11px] font-semibold tracking-widest uppercase text-text-tertiary mb-0.5"
-              >
-                Preflight
-              </p>
-              <h2 id="preflight-title" class="text-lg font-semibold tracking-tight leading-tight">
-                复制前预检
-              </h2>
-            </div>
+          <div class="flex items-center justify-between gap-4 shrink-0 px-5 pt-5 pb-4">
+            <h2 id="preflight-title" class="text-lg font-semibold tracking-tight leading-tight">
+              复制前预检
+            </h2>
             <button
               type="button"
-              class="w-8 h-8 flex items-center justify-center rounded-lg text-text-tertiary hover:text-text hover:bg-surface-hover text-xl border border-border bg-transparent transition-all"
+              class="w-9 h-9 flex items-center justify-center rounded-md text-text-secondary hover:text-text hover:bg-surface-hover border border-border bg-surface transition-colors"
               aria-label="关闭"
               @click="close"
             >
@@ -68,35 +66,32 @@ async function confirmCopy() {
                 class="block text-2xl font-semibold tabular-nums tracking-tight leading-tight"
                 >{{ counts.danger }}</strong
               >
-              <span
-                class="block mt-1 text-[11px] font-semibold tracking-widest uppercase text-text-tertiary"
-                >严重</span
-              >
+              <span class="block mt-1 text-[13px] font-medium text-text-secondary">严重</span>
             </div>
             <div class="p-3.5 rounded-md bg-bg text-center">
               <strong
                 class="block text-2xl font-semibold tabular-nums tracking-tight leading-tight"
                 >{{ counts.warn }}</strong
               >
-              <span
-                class="block mt-1 text-[11px] font-semibold tracking-widest uppercase text-text-tertiary"
-                >提醒</span
-              >
+              <span class="block mt-1 text-[13px] font-medium text-text-secondary">提醒</span>
             </div>
             <div class="p-3.5 rounded-md bg-bg text-center">
               <strong
                 class="block text-2xl font-semibold tabular-nums tracking-tight leading-tight"
                 >{{ counts.info }}</strong
               >
-              <span
-                class="block mt-1 text-[11px] font-semibold tracking-widest uppercase text-text-tertiary"
-                >信息</span
-              >
+              <span class="block mt-1 text-[13px] font-medium text-text-secondary">信息</span>
             </div>
           </div>
-          <div class="px-5 pb-4 overflow-y-auto">
+          <div class="modal-scroll-body flex flex-col gap-2.5 px-5 pb-4 overflow-y-auto">
             <div v-for="(w, i) in warnings" :key="i" class="warning" :class="w.level">
-              {{ w.text }}
+              <AppIcon
+                :name="warningIcon(w.level)"
+                :size="16"
+                class="warning__icon"
+                aria-hidden="true"
+              />
+              <span>{{ w.text }}</span>
             </div>
             <div v-if="!warnings.length" class="empty-state">
               <p>预检通过，当前内容没有明显的公众号兼容性风险</p>
@@ -107,18 +102,18 @@ async function confirmCopy() {
           >
             <button
               type="button"
-              class="h-9 px-3.5 rounded-lg text-[13px] font-medium bg-surface text-text border border-border hover:bg-surface-hover transition-all"
+              class="h-9 px-4 rounded-md text-[13px] font-medium whitespace-nowrap bg-surface text-text border border-border hover:bg-surface-hover transition-colors"
               @click="close"
             >
               取消
             </button>
             <button
               type="button"
-              class="h-9 px-3.5 rounded-lg text-[13px] font-medium bg-accent text-accent-contrast border border-accent hover:bg-accent-hover hover:border-accent-hover transition-all inline-flex items-center justify-center gap-2"
-              @click="confirmCopy"
+              class="h-9 px-4 rounded-md text-[13px] font-semibold whitespace-nowrap bg-accent text-accent-contrast border border-accent hover:bg-accent-hover hover:border-accent-hover transition-colors inline-flex items-center justify-center gap-2 disabled:bg-surface-pressed disabled:text-text-secondary disabled:border-border disabled:cursor-not-allowed"
               :disabled="Boolean(renderError)"
+              @click="copyAndClose"
             >
-              {{ counts.danger ? '仍然复制' : '继续复制' }}
+              {{ renderError ? '复制已暂停' : counts.danger ? '仍然复制' : '继续复制' }}
             </button>
           </div>
         </section>

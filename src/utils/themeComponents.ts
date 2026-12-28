@@ -1,7 +1,11 @@
+import { hei, isReadingPage, readingFont, readingQuote, song, usesPhotoGroups } from '@/config/reading'
 import { getDesignTheme, type DesignTheme } from '@/config/designThemes'
 import type { ArticleDocument, ThemeBase } from '@/types'
+import { escapeHtml } from '@/utils/markdownRenderer'
 
 type Style = Record<string, string | number | undefined>
+
+export type ListRenderItem = string | { html: string; marker?: string; mutedMarker?: boolean }
 
 function css(style: Style): string {
   return Object.entries(style)
@@ -18,11 +22,11 @@ function tag(name: string, content: string, style: Style = {}): string {
 }
 
 function escapeText(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
+  return escapeHtml(value)
+}
+
+function humanistEdge(theme: ThemeBase): number {
+  return theme.pageMargin ?? 14
 }
 
 function alpha(hex: string, opacity: number): string {
@@ -155,7 +159,8 @@ export function createThemeRenderContext(
   return { theme, design, article }
 }
 
-const EDITORIAL_SERIF = "'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', serif"
+const EDITORIAL_SERIF =
+  "'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'Noto Serif CJK SC', 'STSong', 'STZhongsong', 'PingFang SC', 'Microsoft YaHei', serif"
 
 export function renderCover(content: string, context: ThemeRenderContext): string {
   const { theme, design } = context
@@ -164,11 +169,12 @@ export function renderCover(content: string, context: ThemeRenderContext): strin
   const title = tag('p', decoratedTitle.content, {
     margin: '0',
     color: headingColor(theme, 1),
-    fontFamily: design.titleSerif ? EDITORIAL_SERIF : theme.fontFamily,
+    fontFamily: isReadingPage(design.key) ? readingFont(theme) : design.titleSerif ? EDITORIAL_SERIF : theme.fontFamily,
     fontSize: `${(theme.fontSize || 16) + design.titleOffset}px`,
     lineHeight: '1.4',
     fontWeight: '700',
     textAlign: design.cover === 'paper' ? 'center' : 'left',
+    textWrap: 'balance',
     wordBreak: 'break-word',
     ...decoratedTitle.style,
   })
@@ -179,7 +185,13 @@ export function renderCover(content: string, context: ThemeRenderContext): strin
       background: color,
       margin: '0 0 14px',
     })
-  const coverStyle: Style = { margin: '0 0 24px' }
+  const edge = humanistEdge(theme)
+  const coverStyle: Style = {
+    margin: usesPhotoGroups(design.key) ? `0 ${edge}px 24px` : '0 0 24px',
+  }
+  if (usesPhotoGroups(design.key) && !theme.componentOverrides?.cover) {
+    return tag('section', title, { margin: `0 ${edge}px 30px` })
+  }
   if (design.cover === 'editorial') {
     return tag('section', rule('32px') + title, {
       ...coverStyle,
@@ -289,7 +301,7 @@ export function renderToc(context: ThemeRenderContext): string {
     )
     .join('')
   const containerStyle: Style = {
-    margin: '0 0 28px',
+    margin: usesPhotoGroups(design.key) ? `0 ${humanistEdge(theme)}px 28px` : '0 0 28px',
     padding: '16px 18px',
     background: theme.bgSoft,
     borderTop: `1px solid ${theme.border}`,
@@ -325,13 +337,37 @@ export function renderSectionHeading(
   const { design, theme } = context
   const accent = theme.headingAccent || theme.accent
   const decoratedTitle = decorateHeading(content, level, theme)
+  const edge = humanistEdge(theme)
+  const horizontal = usesPhotoGroups(design.key) ? `${edge}px` : '0'
   const base: Style = {
-    margin: level === 2 ? `${design.sectionGap}px 0 16px` : '24px 0 12px',
+    margin: level === 2 ? `${design.sectionGap}px ${horizontal} 16px` : `24px ${horizontal} 12px`,
     color: headingColor(theme, level),
     fontFamily: level === 2 && design.titleSerif ? EDITORIAL_SERIF : theme.fontFamily,
     fontSize: `${(theme.fontSize || 16) + (level === 2 ? 5 : level === 3 ? 2 : 0)}px`,
     lineHeight: '1.5',
     fontWeight: level === 2 ? '700' : '600',
+  }
+  if (isReadingPage(design.key) && (level > 2 || !theme.componentOverrides?.section)) {
+    const book = design.key === 'shuye'
+    const offset = level === 2 ? 6 : level === 3 ? 4 : 2
+    return tag('p', decoratedTitle.content, {
+      ...base,
+      margin: `${design.sectionGap}px ${edge}px ${book ? 24 : 16}px`,
+      fontFamily: book ? song : hei,
+      fontSize: `${(theme.fontSize || 16) + offset}px`,
+      letterSpacing: book ? '2px' : '0.8px',
+      fontWeight: '600',
+      ...decoratedTitle.style,
+    })
+  }
+  if (usesPhotoGroups(design.key) && (level > 2 || !theme.componentOverrides?.section)) {
+    return tag('p', decoratedTitle.content, {
+      ...base,
+      margin: `${level === 2 ? design.sectionGap : 32}px ${edge}px 18px`,
+      fontSize: `${(theme.fontSize || 16) + (level === 2 ? 3 : level === 3 ? 1 : 0)}px`,
+      fontWeight: '600',
+      ...decoratedTitle.style,
+    })
   }
   if (level > 2) return tag('p', decoratedTitle.content, { ...base, ...decoratedTitle.style })
   if (design.section === 'numbered') {
@@ -431,11 +467,24 @@ export function renderSectionHeading(
 export function renderQuote(content: string, context: ThemeRenderContext): string {
   const { design, theme } = context
   const accent = theme.quoteAccent || theme.accent
+  const edge = humanistEdge(theme)
   const base: Style = {
-    margin: '24px 0',
+    margin: usesPhotoGroups(design.key) ? `24px ${edge}px` : '24px 0',
     color: theme.color,
     fontSize: `${theme.fontSize || 16}px`,
     lineHeight: '1.85',
+  }
+  if (isReadingPage(design.key) && !theme.componentOverrides?.quote) {
+    return tag('section', content, readingQuote(theme))
+  }
+  if (usesPhotoGroups(design.key) && !theme.componentOverrides?.quote) {
+    return tag('section', content, {
+      ...base,
+      margin: `24px ${edge}px 26px ${edge + 18}px`,
+      color: theme.quoteAccent || theme.muted,
+      lineHeight: String(theme.lineHeight || 2.1),
+      letterSpacing: theme.letterSpacing,
+    })
   }
   if (design.quote === 'pull') {
     const portrait = design.cover === 'soft'
@@ -483,26 +532,31 @@ export function renderQuote(content: string, context: ThemeRenderContext): strin
 }
 
 export function renderList(
-  items: string[],
+  items: ListRenderItem[],
   ordered: boolean,
   context: ThemeRenderContext,
   start = 1,
+  nested = false,
 ): string {
   const { design, theme } = context
   const variant = ordered ? design.orderedList : design.unorderedList
   const rendered = items
-    .map((content, index) => {
-      const marker = ordered ? padNumber(index + start) : '•'
+    .map((item, index) => {
+      const content = typeof item === 'string' ? item : item.html
+      const customMarker = typeof item === 'string' ? undefined : item.marker
+      const mutedMarker = typeof item === 'string' ? false : Boolean(item.mutedMarker)
+      const marker = customMarker ?? (ordered ? padNumber(index + start) : '•')
       const markerStyle: Style = {
-        display: 'inline-block',
+        flexShrink: '0',
         width: ordered ? '30px' : '22px',
-        color: theme.accent,
-        fontSize: ordered ? '13px' : '16px',
+        color: mutedMarker ? theme.muted : theme.accent,
+        fontSize: ordered ? '13px' : customMarker ? '15px' : '16px',
         lineHeight: '1.8',
         fontWeight: '600',
-        verticalAlign: 'top',
       }
       const rowStyle: Style = {
+        display: 'flex',
+        alignItems: 'flex-start',
         margin: '0 0 8px',
         color: theme.color,
         fontSize: `${theme.fontSize || 16}px`,
@@ -528,26 +582,80 @@ export function renderList(
         'section',
         tag('span', marker, markerStyle) +
           tag('section', content, {
-            display: 'inline-block',
-            width: `calc(100% - ${ordered ? 34 : 24}px)`,
-            verticalAlign: 'top',
+            flex: '1',
+            minWidth: '0',
           }),
         rowStyle,
       )
     })
     .join('')
-  return tag('section', rendered, { margin: '0 0 24px' })
+  return tag('section', rendered, {
+    margin: nested
+      ? '8px 0 0'
+      : usesPhotoGroups(design.key)
+        ? `0 ${humanistEdge(theme)}px 24px`
+        : '0 0 24px',
+  })
 }
 
 export function renderTable(tableHtml: string, context: ThemeRenderContext): string {
   const { design, theme } = context
   return tag('section', tableHtml, {
-    margin: '24px 0',
+    margin: usesPhotoGroups(design.key) ? `24px ${humanistEdge(theme)}px` : '24px 0',
     padding: '0',
     overflowX: 'auto',
     border: design.table === 'grid' ? `1px solid ${theme.border}` : undefined,
     background: design.table === 'striped' ? theme.bgSoft : theme.canvas,
   })
+}
+
+// The first photo in a triptych sets the scene. Keep both detail shots side by side
+// via flex + inner padding wrappers so pasting into WeChat never depends on box-sizing or font-size:0.
+export function renderPhotoGroup(
+  photos: Array<{ image: string; caption: string }>,
+  { theme }: ThemeRenderContext,
+): string {
+  const pair = photos.slice(-2)
+  const pairRow = tag(
+    'section',
+    pair
+      .map((photo, i) =>
+        tag(
+          'section',
+          tag('section', photo.image, {
+            padding: i === 0 ? '0 2px 0 0' : '0 0 0 2px',
+          }),
+          { width: '50%', flex: '1', minWidth: '0' },
+        ),
+      )
+      .join(''),
+    { display: 'flex', alignItems: 'flex-start' },
+  )
+  const images =
+    photos.length === 1
+      ? photos[0]!.image
+      : (photos.length === 3 ? tag('section', photos[0]!.image, { marginBottom: '4px' }) : '') +
+        pairRow
+  const captions = photos.map((p) => p.caption).filter(Boolean)
+  const credit = captions.length
+    ? tag('p', captions.join('　'), {
+        margin: `9px ${humanistEdge(theme)}px 0`,
+        fontSize: '14px',
+        color: theme.muted,
+        lineHeight: '1.7',
+        letterSpacing: '0.5px',
+        textAlign: 'right',
+        overflowWrap: 'break-word',
+        wordBreak: 'break-word',
+      })
+    : ''
+  const margin =
+    theme.designKey === 'shuye'
+      ? '26px 0 36px'
+      : theme.designKey === 'duizhao'
+        ? '20px 0 30px'
+        : '30px 0'
+  return tag('section', images + credit, { margin })
 }
 
 export function renderImage(image: string, caption: string, context: ThemeRenderContext): string {
@@ -578,6 +686,18 @@ export function renderImage(image: string, caption: string, context: ThemeRender
 export function renderDivider(context: ThemeRenderContext): string {
   const { theme, design } = context
   const accent = theme.underlineColor || theme.accent
+  if (usesPhotoGroups(design.key)) {
+    return tag(
+      'section',
+      tag('section', '', {
+        height: '1px',
+        margin: '0 auto',
+        width: '32px',
+        background: theme.border,
+      }),
+      { margin: `36px ${humanistEdge(theme)}px` },
+    )
+  }
   if (design.section === 'stamp') {
     return tag('p', '◆', {
       margin: '28px 0',
@@ -594,7 +714,7 @@ export function renderEndMark(context: ThemeRenderContext): string {
   const { design, theme } = context
   if (!design.endMark) return ''
   return tag('section', escapeText(design.endMark), {
-    margin: '32px 0 8px',
+    margin: usesPhotoGroups(design.key) ? `32px ${humanistEdge(theme)}px 8px` : '32px 0 8px',
     paddingTop: '12px',
     borderTop: `1px solid ${theme.border}`,
     color: theme.muted,
@@ -620,6 +740,13 @@ export function renderCallout(
         lineHeight: '1.5',
       })
     : ''
+  if (usesPhotoGroups(design.key)) {
+    const edge = humanistEdge(theme)
+    return tag('section', label + content, {
+      margin: kind === 'lead' ? `0 ${edge}px 34px` : `34px ${edge}px`,
+      textAlign: kind === 'signature' ? 'right' : 'left',
+    })
+  }
   if (kind === 'signature') {
     return tag('section', label + content, {
       margin: '32px 0 0',

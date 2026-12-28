@@ -60,7 +60,7 @@ const SYSTEM_PROMPT = `你是一个 Markdown 排版专家。对用户提供的�
 - 不要添加任何 HTML 标签`
 
 export interface StreamOptions {
-  onChunk: (text: string) => void
+  onProgress: (characters: number) => void
   signal?: AbortSignal
   /** 模型 ID，默认使用 mimo-v2.5 */
   modelId?: string
@@ -79,7 +79,7 @@ function getBrowserApiConfig(model: MimoModel, apiKey = '') {
 }
 
 export async function mimoFormatStream(content: string, options: StreamOptions): Promise<string> {
-  const { onChunk, signal, modelId, apiKey } = options
+  const { onProgress, signal, modelId, apiKey } = options
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
   if (content.length > MAX_CONTENT_LENGTH) throw new Error('正文过长，暂不发送')
   const id = modelId || DEFAULT_CHAT_MODEL
@@ -110,7 +110,7 @@ export async function mimoFormatStream(content: string, options: StreamOptions):
           temperature: model.defaults?.temperature ?? 0.2,
           reasoningEffort: model.defaults?.reasoning_effort ?? 'low',
         },
-        onChunk,
+        onProgress,
       )
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
       return result
@@ -185,7 +185,7 @@ export async function mimoFormatStream(content: string, options: StreamOptions):
       if (event.token) {
         full += event.token
         if (full.length > MAX_OUTPUT_LENGTH) throw new Error('辅助排版输出过长，原文未被替换')
-        onChunk(full)
+        onProgress(full.length)
       }
       if (event.done) completed = true
     }

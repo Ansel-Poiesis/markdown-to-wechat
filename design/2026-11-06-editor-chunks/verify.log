@@ -1,0 +1,78 @@
+npm warn Unknown user config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> markdown-to-wechat@2.1.1 verify
+> npm run type-check && npm run lint && npm test && npm run build-only && npm run check:secrets
+
+npm warn Unknown env config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown user config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> markdown-to-wechat@2.1.1 type-check
+> vue-tsc --build
+
+npm warn Unknown env config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown user config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> markdown-to-wechat@2.1.1 lint
+> npm run lint:oxlint && npm run lint:eslint
+
+npm warn Unknown env config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown user config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> markdown-to-wechat@2.1.1 lint:oxlint
+> oxlint .
+
+Found 0 warnings and 0 errors.
+Finished in 17ms on 96 files with 101 rules using 18 threads.
+npm warn Unknown env config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown user config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> markdown-to-wechat@2.1.1 lint:eslint
+> eslint . --cache
+
+npm warn Unknown env config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown user config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> markdown-to-wechat@2.1.1 test
+> vitest run
+
+
+ RUN  v4.1.11 C:/Ansel_Work/B-软件开发/markdown-to-wechat
+
+
+ Test Files  29 passed (29)
+      Tests  256 passed (256)
+   Start at  11:51:13
+   Duration  10.52s (transform 1.44s, setup 0ms, import 3.07s, tests 13.74s, environment 7ms)
+
+npm warn Unknown env config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown user config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> markdown-to-wechat@2.1.1 build-only
+> vite build
+
+vite v8.1.5 building client environment for production...
+[2K
+transforming...✓ 136 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                               1.23 kB │ gzip:   0.76 kB
+dist/assets/EditorPane-Bh6vlTmk.css           2.69 kB │ gzip:   0.88 kB
+dist/assets/FeedbackModal-Dx4E6O6Z.css        4.93 kB │ gzip:   1.12 kB
+dist/assets/AgentControlPanel-CZTlB87K.css    5.24 kB │ gzip:   1.36 kB
+dist/assets/index-DTsy0Q_B.css               55.36 kB │ gzip:  11.05 kB
+dist/assets/useModalFocus-DfKafodZ.js         1.18 kB │ gzip:   0.67 kB
+dist/assets/PreflightModal-D8aTqgC-.js        3.40 kB │ gzip:   1.50 kB
+dist/assets/FeedbackModal-Bvd1hBJH.js         8.10 kB │ gzip:   3.86 kB
+dist/assets/AgentControlPanel-SEy2jsNZ.js    10.93 kB │ gzip:   4.99 kB
+dist/assets/AppIcon-nssLk0SO.js              99.02 kB │ gzip:  37.94 kB
+dist/assets/editor-core-BBsQRya8.js         245.07 kB │ gzip:  78.80 kB
+dist/assets/index-USW3rbaI.js               290.32 kB │ gzip:  92.43 kB
+dist/assets/EditorPane-C67OOukr.js          383.13 kB │ gzip: 138.69 kB
+
+✓ built in 575ms
+npm warn Unknown env config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown user config "shamefully-hoist". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+> markdown-to-wechat@2.1.1 check:secrets
+> node scripts/check-secrets.mjs
+
+Secret scan passed (112 text files).

@@ -28,15 +28,15 @@ describe('mimoFormatStream', () => {
         ),
       ),
     )
-    const chunks: string[] = []
+    const chunks: number[] = []
 
     const result = await mimoFormatStream('原文', {
       apiKey: 'test-key',
-      onChunk: (text) => chunks.push(text),
+      onProgress: (text) => chunks.push(text),
     })
 
     expect(result).toBe('## 标题\n正文')
-    expect(chunks.at(-1)).toBe(result)
+    expect(chunks.at(-1)).toBe(result.length)
   })
 
   it('rejects an interrupted stream instead of returning partial output', async () => {
@@ -48,7 +48,7 @@ describe('mimoFormatStream', () => {
     )
 
     await expect(
-      mimoFormatStream('原文', { apiKey: 'test-key', onChunk: () => undefined }),
+      mimoFormatStream('原文', { apiKey: 'test-key', onProgress: () => undefined }),
     ).rejects.toThrow('响应未完整结束')
   })
 
@@ -64,7 +64,7 @@ describe('mimoFormatStream', () => {
     )
 
     await expect(
-      mimoFormatStream('原文', { apiKey: 'test-key', onChunk: () => undefined }),
+      mimoFormatStream('原文', { apiKey: 'test-key', onProgress: () => undefined }),
     ).rejects.toThrow('模型截断')
   })
 })

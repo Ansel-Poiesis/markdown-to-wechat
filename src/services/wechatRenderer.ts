@@ -1,7 +1,9 @@
+import { usesPhotoGroups } from '@/config/reading'
+import { STYLE_PRESETS } from '@/config/themePresets'
 import { codeThemes, MAGAZINE_DEFAULTS, themes } from '@/config/themes'
 import { FONT_FAMILIES } from '@/config/typography'
-import { STYLE_PRESETS } from '@/stores/settings'
 import type {
+  BlockLineAnchor,
   CodeTheme,
   DesignThemeKey,
   EndMarkMode,
@@ -10,7 +12,7 @@ import type {
   TocMode,
   WarningItem,
 } from '@/types'
-import { escapeHtml, renderMarkdown } from '@/utils/markdownRenderer'
+import { escapeHtml, renderMarkdownWithMap } from '@/utils/markdownRenderer'
 import { validateWechatHtml } from '@/utils/wechatHtml'
 
 export interface RenderWechatOptions {
@@ -50,6 +52,7 @@ export interface RenderWechatResult {
   valid: boolean
   issues: WarningItem[]
   options: ResolvedRenderWechatOptions
+  anchors: BlockLineAnchor[]
 }
 
 export const DEFAULT_RENDER_WECHAT_OPTIONS: ResolvedRenderWechatOptions = {
@@ -73,7 +76,7 @@ export function renderWechatMarkdown(
   options: RenderWechatOptions = {},
 ): RenderWechatResult {
   const resolved = resolveRenderWechatOptions(options)
-  const html = renderMarkdown(
+  const { html, anchors } = renderMarkdownWithMap(
     markdown,
     createRenderTheme(resolved),
     codeThemes[resolved.codeTheme] as CodeTheme,
@@ -81,16 +84,14 @@ export function renderWechatMarkdown(
       ? { linkMode: 'inline', leafify: false }
       : { linkMode: 'footnote', leafify: true },
   )
-  const validation =
-    resolved.profile === 'generic'
-      ? { valid: true, issues: [], leafCount: 0 }
-      : validateWechatHtml(html)
+  const validation = validateWechatHtml(html, resolved.profile)
 
   return {
-    html,
+    html: validation.safeHtml ?? '',
     valid: validation.valid,
     issues: validation.issues,
     options: resolved,
+    anchors: validation.safeHtml ? anchors : [],
   }
 }
 
@@ -111,7 +112,7 @@ export function resolveRenderWechatOptions(
   const fontFamily = options.fontFamily ?? preset.settings.fontFamilyKey
   if (!FONT_FAMILIES[fontFamily]) throw new Error(`未知字体：${fontFamily}`)
 
-  const fontSize = numberInRange('fontSize', options.fontSize ?? MAGAZINE_DEFAULTS.fontSize, 10, 32)
+  const fontSize = numberInRange('fontSize', options.fontSize ?? preset.settings.fontSize ?? MAGAZINE_DEFAULTS.fontSize, 10, 32)
   const lineHeight = numberInRange(
     'lineHeight',
     options.lineHeight ?? preset.settings.lineHeight,
@@ -224,7 +225,7 @@ function createRenderTheme(options: ResolvedRenderWechatOptions): ThemeBase {
     quoteAccent: settings.quoteAccent,
     letterSpacing: settings.letterSpacing,
     paragraphSpacing: settings.paragraphSpacing,
-    boldColor: settings.boldColor,
+    boldColor: usesPhotoGroups(options.theme) ? options.accent : settings.boldColor,
     boldMode: settings.boldMode,
     underlineColor: settings.underlineColor,
     underlineMode: settings.underlineMode,

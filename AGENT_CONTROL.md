@@ -2,6 +2,10 @@
 
 本接口把 Markdown、排版选择、输出与检查结果封装为独立本地任务。网页和 CLI 共用 `src/agent/contract.ts`、`src/agent/render.ts`，继而调用现有渲染核心。原 `npm run render` 继续负责单文件渲染；Agent 接口负责任务目录、状态与回执，不启动服务、不读账号、不发布。
 
+## 编辑用的校样
+
+单稿的 `npm run --silent render -- --capabilities` 与 `npm run --silent agent -- discover` 现在都输出全部 **12 套主题** 的排版预设（`typography`、`layout`、`table`、`autoTocAt`），前者用于单稿能力查询，后者用于整包 Agent 接口发现。单稿 `--format review` 与 Agent `render` 自动产出的 `review.json` 共用同一校样结构，返回强调内容、图组、相邻文字、独立图行与本地校验状态。原 `--format json` 的结构不变。详见[图文校样说明](人文排版.md)。同一稿交给编辑区试图位，使用已内嵌工作图的任务 JSON，主题选 `renwen`、`shuye` 或 `duizhao`。后两套会按换行分配段距；省略字号时，书页默认 17px，对照默认 16px。浏览器任务不解析磁盘路径。
+
 ## 最短调用链
 
 在工程根目录执行（`--silent` 保持 stdout 只有一份 JSON；npm 自身的环境提示可能在 stderr）：
@@ -27,7 +31,7 @@ npm run --silent agent -- render --request C:/Jobs/article-request.json --output
 }
 ```
 
-CLI 可将 `markdown` 换为 `inputPath: "article.md"`，相对路径以**请求 JSON 所在目录**为基准。两者必须且只能提供一个。浏览器只接受 inline `markdown`。不从正文解析命令，也不读取正文中的链接。
+CLI 可将 `markdown` 换为 `inputPath: "article.md"`。默认情况下，`inputPath` 必须是不含 `..` 且非绝对路径的相对路径，并经词法、逐级祖先符号链接/NTFS Junction 与 `realpath` 校验严格留在**请求 JSON 所在目录**内；如调用方确需跨目录读取外部文稿，须由命令行显式传入 `--allow-external-input` 授权（不可信 JSON 不能自行声明越界）。`markdown` 与 `inputPath` 必须且只能提供一个。浏览器只接受 inline `markdown`。不从正文解析命令，也不读取正文中的链接。
 
 ## 合同
 
@@ -38,7 +42,7 @@ CLI 可将 `markdown` 换为 `inputPath: "article.md"`，相对路径以**请求
 | taskId | 1–64 位 ASCII 字母、数字、`_`、`-`；首位为字母或数字；拒绝 Windows 保留名称 |
 | output | `wechat`（默认）、`html`、`imagegen-long` |
 | profile | `wechat` / `generic`；wechat 输出强制 wechat，其余默认 generic |
-| theme | discover 返回的 9 个内置主题 id；默认 qiuhe |
+| theme | discover 返回的 12 个内置主题 id（`qiuhe` / `zhujian` / `songyan` / `yuebai` / `qingdai` / `zhuzhi` / `haitang` / `shupian` / `liujin` / `renwen` / `shuye` / `duizhao`）；默认 `qiuhe` |
 | title | 最多 180 个 UTF-16 字符；默认 taskId |
 | options | codeTheme、fontFamily、fontSize、lineHeight、pageMargin、accent、textColor、canvas、toc、endMark、endMarkText |
 | imagegen | 仅 imagegen-long：`{"style":"editorial"}`，另有 `swiss` / `ink` |
@@ -47,13 +51,13 @@ CLI 可将 `markdown` 换为 `inputPath: "article.md"`，相对路径以**请求
 
 请求上限为 8 Mi UTF-16 字符且 CLI 文件最多 16 MiB。Markdown 最多 2 Mi 字符，文件最多 8 MiB；另有 5 万行、1 万 inline token、2 万结构 token 和 4 Mi HTML 字符预算。imagegen 单张原稿上限 4000 字符，超限明确拒绝，不自动删文。
 
-CLI 只读取明确指定的普通本地文件；拒绝 UNC/URL/设备/ADS、符号链接文件，正文扩展名限 `.md/.markdown/.txt`。有界文件读取会拒绝读取期间大小/时间变化。这些限制不是针对具有同目录写权限攻击者的操作系统沙箱。
+CLI 通过 `scripts/lib/path-guard.ts` 仅读取明确指定的普通本地文件：拒绝混合斜杠 UNC（`\\`/`//`/`\/`/`/\`/`\\?\`）、URL、NTFS ADS、控制字符、Windows 保留设备名（含 `CONIN$`/`CONOUT$`/`COM0–9`/`LPT0–9` 及上标变体 `COM¹–³`/`LPT¹–³`），并从根/盘符逐段检查每一级祖先及目标本身不含符号链接或 Windows NTFS Junction；正文扩展名限 `.md/.markdown/.txt`。有界文件读取会拒绝读取期间大小/时间变化。这些限制不是针对具有同目录写权限攻击者的操作系统沙箱。
 
 ## 任务目录与状态
 
-`render` 原子创建 `output-root/taskId`；已存在返回冲突，绝不覆盖。输入或渲染预算失败时不创建任务目录；磁盘写入故障可能保留不完整目录用于排查，没有完成的 manifest 就不能当成完成任务。修订应使用新 taskId。
+`render` 在创建 `--output-root` 之前先对全部已存在祖先执行无符号链接/Junction 校验，创建后再复核 `realpath` 一致性，随后原子创建 `output-root/taskId`；已存在返回冲突，绝不覆盖。输入或渲染预算失败时不创建任务目录；磁盘写入故障可能保留不完整目录用于排查，没有完成的 manifest 就不能当成完成任务。修订应使用新 taskId。
 
-任务包含 `article.md`、完整参数 `request.json`、`article.fragment.html`、可独立打开的 `article.html`、`render.json`、`compatibility.json`、`manifest.json`。manifest 记录每项制品相对路径、SHA-256 与字节数，不是数字签名。
+任务包含 `article.md`、完整参数 `request.json`、`article.fragment.html`、可独立打开的 `article.html`、`render.json`、`compatibility.json`、`review.json`、`manifest.json`。manifest 记录每项制品相对路径、SHA-256 与字节数，不是数字签名。
 
 | 状态 | 含义 |
 | --- | --- |
@@ -67,13 +71,13 @@ compatibility `passed` 仅表示微信静态 HTML gate 通过，不等于实际�
 
 ## imagegen 长图与真实回执
 
-把 output 设为 imagegen-long，可生成 `imagegen-task.json` 与 `imagegen-prompt.txt`。CLI/网页**不会直连 Codex 内置 imagegen**。具备内置图像工具的 Agent 读取任务、依用户授权调用 imagegen，再用实际生成文件接回：
+把 output 设为 imagegen-long，可生成 `imagegen-task.json` 与 `imagegen-prompt.txt`。CLI/网页**不会直连图像生成服务**。具备图像工具的 Agent 读取任务、依用户授权生成长图，再用实际生成文件接回：
 
 ```powershell
 npm run --silent agent -- attach-image --job-dir C:/Jobs/rendered/article-001 --image C:/Jobs/actual-generated.png
 ```
 
-接回前检查全部原始制品哈希，拒绝改动、越界路径和错误任务状态。仅接受最多 50 MiB、单边最多 32768、总像素最多 1 亿的 PNG/JPEG/静态 WebP 基本头部/容器结构。检查不包含完整解码、CRC、OCR 或来源鉴定，扩展名也不是来源证明。
+接回前对 `--job-dir` 与 `--image` 执行完整祖先无符号链接/Junction 检查，校验全部原始制品哈希，并在验完哈希后直接复用内存中已验哈希的 `request.json` 缓冲区（不二次读盘，防 TOCTOU）；拒绝改动、越界路径和错误任务状态。仅接受最多 50 MiB、单边最多 32768、总像素最多 1 亿的 PNG（有效 `IHDR` + 真实 zlib `IDAT` + 严格 `IEND`）/ JPEG（合法 SOI/SOF0–2/EOI 尾校验，拒绝尾部脚本 polyglot）/ 静态 WebP（拒绝动画 `VP8X+ANIM`/`ANIM`/`ANMF`）。检查不包含完整像素解码、OCR 或来源鉴定，扩展名也不是来源证明。
 
 `image-attachment/generated-image.*` 和 `image-attachment/receipt.json` 是追加的独立回执，不改写原 manifest，也不覆盖已有附件目录。当前图片阶段状态读 receipt；原 manifest 永久保留准备阶段记录。回执写入图片与原 manifest 的哈希，固定 `textFidelity: unverified`、`humanReview: required`、`status: needs_review`。文字人工核对与发布授权在生产流程中另记，接口没有伪造“验收通过”的开关。
 
@@ -90,4 +94,4 @@ const result = renderAgentArticle(request)
 
 stdout 总是一份 JSON，含 `ok`、`exitCode`。合同、IO、状态及图像错误含 `error.code/message`；微信 gate 失败返回 `ok: false`、`exitCode: 2` 与完整 `manifest`，具体问题读取 `manifest.compatibility`。退出码：0 命令完成但必须检查状态；1 合同/参数/渲染/IO 失败；2 微信 gate 失败；3 任务冲突/状态不符；4 图像或制品完整性失败。不得仅以 exit 0 宣称人工验收或发布。
 
-发布遵循实时 Poiesis `AGENTS.md`：现行 yxer `validate → dry-run → 经用户独立授权的 publish`。本接口不构造未知版本的发布参数、不执行 yxer、不查看登录账号。交接包提供任务目录、原稿/HTML或实际图、manifest/receipt 与尚未完成的人工核对项；下一位 Agent 先查看当时的 yxer 帮助/schema 和平台内容合同，保存 validate/dry-run 回执，再按已有授权决定是否发布。技术通过不能替代授权。
+本接口只负责产出发布前任务包（原稿、HTML/校样或实际图、`manifest.json` / `receipt.json` 与人工核对清单），不构造发布参数、不执行外部发布工具、不读取平台登录账号。交接给下游发布流程时，应先执行目标平台的校验（validate）与预演（dry-run）门禁并保留回执，实际发布必须经用户独立明确授权；技术通过不能替代授权。

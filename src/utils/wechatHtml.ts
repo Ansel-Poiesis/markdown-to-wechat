@@ -1,19 +1,9 @@
 import type { WarningItem } from '@/types'
-import { parseFragment, type DefaultTreeAdapterTypes, type ParserError } from 'parse5'
+import { parseFragment, serialize, type DefaultTreeAdapterTypes, type ParserError } from 'parse5'
 
-const FORBIDDEN: Array<{ pattern: RegExp; message: string }> = [
-  {
-    pattern: /position\s*:\s*(fixed|absolute|sticky)/i,
-    message: '最终 HTML 使用了公众号不支持的定位。',
-  },
+const COMPATIBILITY_STYLES: Array<{ pattern: RegExp; message: string }> = [
   { pattern: /float\s*:/i, message: '最终 HTML 使用了公众号不支持的 float。' },
   { pattern: /display\s*:\s*grid/i, message: '最终 HTML 使用了 display:grid。' },
-  { pattern: /var\s*\(\s*--/i, message: '最终 HTML 使用了 CSS 变量。' },
-  { pattern: /@(media|keyframes|import)/i, message: '最终 HTML 使用了公众号会过滤的 CSS 规则。' },
-  {
-    pattern: /url\s*\(\s*['"]?https?:\/\/[^)]*\.(woff2?|ttf|otf|eot)/i,
-    message: '最终 HTML 引用了外部字体。',
-  },
   {
     pattern: /white-space\s*:\s*pre/i,
     message: '代码块使用 white-space:pre，微信中可能出现异常空白。',
@@ -62,9 +52,11 @@ export interface WechatHtmlValidation {
   valid: boolean
   issues: WarningItem[]
   leafCount: number
+  /** Only this checked fragment may be mounted or exported. */
+  safeHtml: string | null
 }
 
-export function leafifyHtml(html: string): string {
+function tokenizeGeneratedHtml(html: string): string[] {
   // A greater-than sign inside a quoted attribute is not the end of a tag.
   const tokens: string[] = []
   let start = 0
@@ -87,6 +79,11 @@ export function leafifyHtml(html: string): string {
     start = index + 1
   }
   if (start < html.length) tokens.push(html.slice(start))
+  return tokens
+}
+
+export function leafifyHtml(html: string): string {
+  const tokens = tokenizeGeneratedHtml(html)
   const stack: Array<{ tag: string; leaf: boolean }> = []
   let leafDepth = 0
 
@@ -119,22 +116,53 @@ export function leafifyHtml(html: string): string {
     .join('')
 }
 
-export function validateWechatHtml(html: string): WechatHtmlValidation {
+export function validateWechatHtml(
+  html: string,
+  profile: 'wechat' | 'generic' = 'wechat',
+): WechatHtmlValidation {
   const issues: WarningItem[] = []
-  const parseErrors: ParserError[] = []
-  const fragment = parseFragment(html, { onParseError: (error) => parseErrors.push(error) })
-  if (parseErrors.length > 0) {
-    const first = parseErrors[0]
+  let parseError: ParserError['code'] | undefined
+  let fragment: DefaultTreeAdapterTypes.DocumentFragment
+  try {
+    fragment = parseFragment(html, {
+      onParseError: (error) => {
+        parseError ??= error.code
+      },
+    })
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error
+    return {
+      valid: false,
+      issues: [
+        {
+          level: 'danger',
+          type: 'htmlSafety',
+          text: '最终 HTML 含有非法字符或嵌套过深，无法安全解析。',
+        },
+      ],
+      leafCount: 0,
+      safeHtml: null,
+    }
+  }
+  if (parseError) {
     issues.push({
       level: 'danger',
-      text: `最终 HTML 结构异常（${first?.code || 'parse-error'}），请勿复制。`,
-      type: 'htmlCompatibility',
+      text: `最终 HTML 结构异常（${parseError}），请勿复制。`,
+      type: 'htmlSafety',
     })
   }
-  const structure = inspectTree(fragment)
+  // Fragment parsing may ignore these document-level tokens before tree inspection.
+  const documentTag = /<\/?(?:html|head|body|frameset|frame)(?=[\s/>])/i
+  if (
+    documentTag.test(html) &&
+    tokenizeGeneratedHtml(html).some((token) => token.search(documentTag) === 0)
+  ) {
+    issues.push({ level: 'danger', type: 'htmlSafety', text: '文章片段中含有文档级标签。' })
+  }
+  const structure = inspectTree(fragment, profile)
   issues.push(...structure.issues)
   const leafCount = structure.leafCount
-  if (structure.unwrappedCjkCount > 0 && leafCount === 0) {
+  if (profile === 'wechat' && structure.unwrappedCjkCount > 0 && leafCount === 0) {
     issues.push({
       level: 'danger',
       text: '最终 HTML 没有 span leaf 包裹，粘贴后样式可能大面积丢失。',
@@ -142,17 +170,35 @@ export function validateWechatHtml(html: string): WechatHtmlValidation {
     })
   }
   const unwrappedCount = structure.unwrappedCjkCount
-  if (unwrappedCount > 0) {
+  if (profile === 'wechat' && unwrappedCount > 0) {
     issues.push({
       level: 'danger',
       text: `最终 HTML 有 ${unwrappedCount} 处中文文字未使用 span leaf 包裹。`,
       type: 'htmlCompatibility',
     })
   }
-  return { valid: !issues.some((issue) => issue.level === 'danger'), issues, leafCount }
+  let safeHtml: string | null = null
+  if (!issues.some((issue) => issue.type === 'htmlSafety')) {
+    // Emit the inspected tree. A fragment parser can discard document-level
+    // tokens that a standalone download would otherwise interpret differently.
+    try {
+      safeHtml = serialize(fragment)
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error
+      issues.push({
+        level: 'danger',
+        type: 'htmlSafety',
+        text: '最终 HTML 嵌套过深，无法安全输出。',
+      })
+    }
+  }
+  return { valid: !issues.some((issue) => issue.level === 'danger'), issues, leafCount, safeHtml }
 }
 
-function inspectTree(fragment: DefaultTreeAdapterTypes.DocumentFragment): {
+function inspectTree(
+  fragment: DefaultTreeAdapterTypes.DocumentFragment,
+  profile: 'wechat' | 'generic',
+): {
   issues: WarningItem[]
   leafCount: number
   unwrappedCjkCount: number
@@ -161,6 +207,8 @@ function inspectTree(fragment: DefaultTreeAdapterTypes.DocumentFragment): {
   const invalidTags = new Set<string>()
   const invalidAttributes = new Set<string>()
   const invalidAttributeValues = new Set<string>()
+  const compatibilityMessages = new Set<string>()
+  let hasComments = false
   let leafCount = 0
   let unwrappedCjkCount = 0
 
@@ -169,6 +217,10 @@ function inspectTree(fragment: DefaultTreeAdapterTypes.DocumentFragment): {
   while (pending.length > 0) {
     const entry = pending.pop()!
     const { node, insideLeaf } = entry
+    if (node.nodeName === '#comment') {
+      hasComments = true
+      continue
+    }
     if (node.nodeName === '#text') {
       if (!insideLeaf && /[一-鿿]/.test((node as DefaultTreeAdapterTypes.TextNode).value)) {
         unwrappedCjkCount += 1
@@ -179,18 +231,30 @@ function inspectTree(fragment: DefaultTreeAdapterTypes.DocumentFragment): {
     let nextInsideLeaf = insideLeaf
     if ('tagName' in node) {
       const element = node as DefaultTreeAdapterTypes.Element
-      if (!ALLOWED_TAGS.has(element.tagName)) invalidTags.add(element.tagName)
+      const genericLink = profile === 'generic' && element.tagName === 'a'
+      if (!ALLOWED_TAGS.has(element.tagName) && !genericLink) invalidTags.add(element.tagName)
       const isLeaf =
         element.tagName === 'span' && element.attrs.some((attr) => attr.name === 'leaf')
       if (isLeaf) leafCount += 1
       nextInsideLeaf ||= isLeaf
       for (const attr of element.attrs) {
+        if (genericLink && attr.name === 'href') {
+          if (!isSafeLink(attr.value)) invalidAttributeValues.add('a[href]')
+          continue
+        }
         if (attr.name.startsWith('on') || !ALLOWED_ATTRIBUTES.has(attr.name)) {
           invalidAttributes.add(attr.name)
           continue
         }
-        if (!isAllowedAttributeValue(element.tagName, attr.name, attr.value)) {
+        if (element.tagName === 'img' && attr.name === 'src' && isRelativeReference(attr.value)) {
+          if (profile === 'wechat')
+            compatibilityMessages.add('最终 HTML 的 img[src] 使用相对路径，粘贴后请检查图片。')
+        } else if (!isAllowedAttributeValue(element.tagName, attr.name, attr.value)) {
           invalidAttributeValues.add(`${element.tagName}[${attr.name}]`)
+        } else if (profile === 'wechat' && attr.name === 'style') {
+          for (const rule of COMPATIBILITY_STYLES) {
+            if (rule.pattern.test(attr.value)) compatibilityMessages.add(rule.message)
+          }
         }
       }
     }
@@ -199,26 +263,36 @@ function inspectTree(fragment: DefaultTreeAdapterTypes.DocumentFragment): {
       for (const child of node.childNodes) pending.push({ node: child, insideLeaf: nextInsideLeaf })
     }
   }
+  if (hasComments) {
+    issues.push({
+      level: 'danger',
+      text: '最终 HTML 含有不允许的 HTML 注释。',
+      type: 'htmlSafety',
+    })
+  }
   if (invalidTags.size > 0) {
     issues.push({
       level: 'danger',
       text: `最终 HTML 含有不允许的标签：${[...invalidTags].join('、')}。`,
-      type: 'htmlCompatibility',
+      type: 'htmlSafety',
     })
   }
   if (invalidAttributes.size > 0) {
     issues.push({
       level: 'danger',
       text: `最终 HTML 含有不允许的属性：${[...invalidAttributes].join('、')}。`,
-      type: 'htmlCompatibility',
+      type: 'htmlSafety',
     })
   }
   if (invalidAttributeValues.size > 0) {
     issues.push({
       level: 'danger',
       text: `最终 HTML 含有不安全的属性值：${[...invalidAttributeValues].join('、')}。`,
-      type: 'htmlCompatibility',
+      type: 'htmlSafety',
     })
+  }
+  for (const text of compatibilityMessages) {
+    issues.push({ level: 'danger', type: 'htmlCompatibility', text })
   }
 
   return { issues, leafCount, unwrappedCjkCount }
@@ -232,7 +306,7 @@ function isAllowedAttributeValue(tagName: string, name: string, value: string): 
       if (character.charCodeAt(0) < 32 && !'\t\n\r'.includes(character)) return false
     }
     if (/[\\@<>]|\/\*|\*\/|behavior\s*:|-moz-binding/i.test(value)) return false
-    if (FORBIDDEN.some((rule) => rule.pattern.test(value))) return false
+    if (/position\s*:\s*(?:fixed|absolute|sticky)/i.test(value)) return false
     return [...value.matchAll(/([a-z-]+)\s*\(/gi)].every((match) =>
       SAFE_CSS_FUNCTIONS.has(match[1]!.toLowerCase()),
     )
@@ -251,6 +325,25 @@ function isSafeImageSource(value: string): boolean {
   try {
     const url = new URL(value)
     return url.protocol === 'https:' || url.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+function isRelativeReference(value: string): boolean {
+  // Backslashes and network-path references can resolve to a different host
+  // under file: in the desktop application.
+  if (!value || value.trim() !== value || /^[a-z][a-z\d+.-]*:|^\/\/|\\/i.test(value)) return false
+  for (const character of value) {
+    if (character.charCodeAt(0) < 32) return false
+  }
+  return true
+}
+
+function isSafeLink(value: string): boolean {
+  if (isRelativeReference(value)) return true
+  try {
+    return ['http:', 'https:', 'mailto:'].includes(new URL(value).protocol)
   } catch {
     return false
   }
