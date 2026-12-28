@@ -34,19 +34,17 @@ export function stripEmbeddedDataUrls(content: string, maxOutputChars = Infinity
   if (!content) return ''
   let out = ''
   let cursor = 0
-  let lowerSearch: string | null = null
+  const dataImageRe = /data:image\//gi
 
   while (cursor < content.length && out.length < maxOutputChars) {
-    let idx = content.indexOf(DATA_IMAGE_PREFIX, cursor)
-    if (idx === -1 && /[A-Z]/.test(content.slice(cursor, cursor + 16))) {
-      lowerSearch ??= content.toLowerCase()
-      idx = lowerSearch.indexOf(DATA_IMAGE_PREFIX, cursor)
-    }
-    if (idx === -1) {
+    dataImageRe.lastIndex = cursor
+    const match = dataImageRe.exec(content)
+    if (!match) {
       const remaining = maxOutputChars - out.length
       out += content.slice(cursor, cursor + remaining)
       break
     }
+    const idx = match.index
     const end = findDataImageEnd(content, idx)
     if (end === -1) {
       const next = idx + DATA_IMAGE_PREFIX.length

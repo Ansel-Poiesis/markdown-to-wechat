@@ -5,14 +5,13 @@ import type { ToastItem, ToastType } from '@/types'
 
 export const useUiStore = defineStore('ui', () => {
   const colorMode = useStorage<'light' | 'dark'>('wechat-md-color-mode', 'light')
+  if (colorMode.value !== 'light' && colorMode.value !== 'dark') {
+    colorMode.value = 'light'
+  }
   const toasts = ref<ToastItem[]>([])
-  const showSettings = ref(false)
   const activeModals = ref<Record<string, boolean>>({
-    draft: false,
     feedback: false,
     preflight: false,
-    themeEditor: false,
-    shortcut: false,
   })
 
   let toastId = 0
@@ -38,10 +37,6 @@ export const useUiStore = defineStore('ui', () => {
     }
   }
 
-  const toggleSettings = () => {
-    showSettings.value = !showSettings.value
-  }
-
   const toggleColorMode = () => {
     colorMode.value = colorMode.value === 'dark' ? 'light' : 'dark'
   }
@@ -49,12 +44,10 @@ export const useUiStore = defineStore('ui', () => {
   return {
     toasts,
     colorMode,
-    showSettings,
     activeModals,
     showToast,
     openModal,
     closeModal,
-    toggleSettings,
     toggleColorMode,
   }
 })

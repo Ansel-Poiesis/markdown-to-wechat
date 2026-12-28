@@ -1,6 +1,6 @@
 import { usesPhotoGroups } from '@/config/reading'
 import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
-import { STYLE_PRESETS } from '@/stores/settings'
+import { STYLE_PRESETS } from '@/config/themePresets'
 import { getDesignTheme } from '@/config/designThemes'
 import { resolveRenderWechatOptions, type RenderWechatResult } from '@/services/wechatRenderer'
 import { analyzeArticle } from '@/utils/articleStructure'
@@ -115,9 +115,13 @@ export function reviewArticle(markdown: string, rendered: RenderWechatResult) {
     figures,
     standaloneAltOrderMatches: sameOrder,
     positions: positions.map((p) => ({
-      ...p,
+      startLine: p.startLine,
+      endLine: p.endLine,
+      alts: p.alts,
       before: p.before.slice(-100),
       after: p.after.slice(0, 100),
+      canEarlier: p.canEarlier,
+      canLater: p.canLater,
       canJoin: usesPhotoGroups(options.theme) && p.canJoin,
     })),
     notices,

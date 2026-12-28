@@ -71,7 +71,13 @@ export function formatFeedbackBody(payload: FeedbackPayload): string {
   return lines.join('\n')
 }
 
+const ISO_TIMESTAMP_RE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/
+
 export function redactFeedbackPageUrl(value: string): string {
+  if (value === '[local-app]' || value === '[unavailable]' || value === 'file:///[local-app]') {
+    return value
+  }
   try {
     const url = new URL(value)
     if (url.protocol === 'file:') return 'file:///[local-app]'
@@ -97,6 +103,7 @@ export function prepareFeedbackPayload(payload: FeedbackPayload): FeedbackPayloa
     (payload.contact != null &&
       (typeof payload.contact !== 'string' || payload.contact.length > 120)) ||
     typeof payload.createdAt !== 'string' ||
+    !ISO_TIMESTAMP_RE.test(payload.createdAt) ||
     !Number.isFinite(Date.parse(payload.createdAt))
   ) {
     throw new Error('反馈内容格式无效')
@@ -204,13 +211,17 @@ export function extractFeedbackPayload(content: string): FeedbackPayload | null 
   }
 
   const diagnostics = readDiagnostics(footer)
-  return {
-    feedbackId,
-    category,
-    message,
-    contact: contact && contact !== '未填写' ? contact : undefined,
-    diagnostics,
-    createdAt,
+  try {
+    return prepareFeedbackPayload({
+      feedbackId,
+      category,
+      message,
+      contact: contact && contact !== '未填写' ? contact : undefined,
+      diagnostics,
+      createdAt,
+    })
+  } catch {
+    return null
   }
 }
 

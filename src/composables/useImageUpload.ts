@@ -19,56 +19,176 @@ const DEFAULT_OPTIONS: Required<ImageInsertOptions> = {
 }
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+const MAX_IMAGE_PIXELS = 40_000_000
+const MAGIC_READ_BYTES = 24
 const SUPPORTED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 
-function compressImage(
+export type SupportedImageMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'
+
+export function detectImageMimeByMagic(bytes: Uint8Array): SupportedImageMime | null {
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return 'image/png'
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg'
+  }
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  ) {
+    return 'image/gif'
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'image/webp'
+  }
+  return null
+}
+
+function validateHeaderDimensions(bytes: Uint8Array, mime: SupportedImageMime): void {
+  if (
+    mime === 'image/png' &&
+    bytes.length >= 24 &&
+    bytes[12] === 0x49 &&
+    bytes[13] === 0x48 &&
+    bytes[14] === 0x44 &&
+    bytes[15] === 0x52
+  ) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    const width = view.getUint32(16, false)
+    const height = view.getUint32(20, false)
+    if (!width || !height || width * height > MAX_IMAGE_PIXELS) {
+      throw new Error('图片尺寸无效或超过 4000 万像素，请先缩小图片。')
+    }
+  } else if (mime === 'image/gif' && bytes.length >= 10) {
+    const width = bytes[6]! | (bytes[7]! << 8)
+    const height = bytes[8]! | (bytes[9]! << 8)
+    if (!width || !height || width * height > MAX_IMAGE_PIXELS) {
+      throw new Error('图片尺寸无效或超过 4000 万像素，请先缩小图片。')
+    }
+  }
+}
+
+async function readFileHeader(file: File, byteCount = MAGIC_READ_BYTES): Promise<Uint8Array> {
+  const slice = typeof file.slice === 'function' ? file.slice(0, byteCount) : file
+  if (typeof slice.arrayBuffer === 'function') {
+    const buffer = await slice.arrayBuffer()
+    return new Uint8Array(buffer)
+  }
+  if (typeof FileReader !== 'undefined' && slice instanceof Blob) {
+    return new Promise<Uint8Array>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => {
+        if (reader.result instanceof ArrayBuffer) {
+          resolve(new Uint8Array(reader.result))
+        } else {
+          reject(new Error('无法读取图片文件头。'))
+        }
+      }
+      reader.onerror = () => reject(new Error('无法读取图片文件头。'))
+      reader.onabort = () => reject(new Error('图片读取已取消。'))
+      reader.readAsArrayBuffer(slice)
+    })
+  }
+  throw new Error('无法读取图片文件头，请检查文件是否有效。')
+}
+
+function loadAndValidateImage(
   file: File,
-  options: Required<ImageInsertOptions>,
-): Promise<{ dataUrl: string; width: number; height: number }> {
+): Promise<{ img: HTMLImageElement; width: number; height: number; cleanup: () => void }> {
   return new Promise((resolve, reject) => {
     const img = new Image()
     const url = URL.createObjectURL(file)
-    img.onload = () => {
-      URL.revokeObjectURL(url)
+    let settled = false
+    const cleanup = () => URL.revokeObjectURL(url)
+    const fail = (message: string) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(new Error(message))
+    }
+
+    img.onload = async () => {
+      if (settled) return
       try {
-        let { width, height } = img
-        if (!width || !height || width * height > 40_000_000) {
-          throw new Error('图片尺寸无效或超过 4000 万像素，请先缩小图片。')
+        if (typeof img.decode === 'function') {
+          await img.decode()
         }
-
-        // Scale down if too large
-        if (width > options.maxWidth) {
-          height = Math.max(1, Math.round((height * options.maxWidth) / width))
-          width = options.maxWidth
-        }
-        if (height > options.maxHeight) {
-          width = Math.max(1, Math.round((width * options.maxHeight) / height))
-          height = options.maxHeight
-        }
-
-        const canvas = document.createElement('canvas')
-        canvas.width = width
-        canvas.height = height
-        const ctx = canvas.getContext('2d')
-        if (!ctx) {
-          reject(new Error('浏览器无法处理图片，请尝试其他浏览器。'))
+        const width = img.naturalWidth || img.width
+        const height = img.naturalHeight || img.height
+        if (!width || !height || width * height > MAX_IMAGE_PIXELS) {
+          fail('图片尺寸无效或超过 4000 万像素，请先缩小图片。')
           return
         }
-        ctx.drawImage(img, 0, 0, width, height)
-
-        const dataUrl = canvas.toDataURL(options.format, options.quality)
-        if (!dataUrl.startsWith('data:image/')) throw new Error('图片压缩失败，请先缩小图片。')
-        resolve({ dataUrl, width, height })
-      } catch (error) {
-        reject(error)
+        settled = true
+        resolve({ img, width, height, cleanup })
+      } catch {
+        fail('无法解码图片，请检查文件是否损坏。')
       }
     }
     img.onerror = () => {
-      URL.revokeObjectURL(url)
-      reject(new Error('无法读取图片，请检查文件是否损坏。'))
+      fail('无法读取图片，请检查文件是否损坏。')
     }
     img.src = url
   })
+}
+
+async function compressImage(
+  file: File,
+  options: Required<ImageInsertOptions>,
+): Promise<{ dataUrl: string; width: number; height: number }> {
+  const loaded = await loadAndValidateImage(file)
+  try {
+    let { width, height } = loaded
+    // Scale down if too large
+    if (width > options.maxWidth) {
+      height = Math.max(1, Math.round((height * options.maxWidth) / width))
+      width = options.maxWidth
+    }
+    if (height > options.maxHeight) {
+      width = Math.max(1, Math.round((width * options.maxHeight) / height))
+      height = options.maxHeight
+    }
+
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      throw new Error('浏览器无法处理图片，请尝试其他浏览器。')
+    }
+    ctx.drawImage(loaded.img, 0, 0, width, height)
+
+    const dataUrl = canvas.toDataURL(options.format, options.quality)
+    if (!dataUrl.startsWith('data:image/')) throw new Error('图片压缩失败，请先缩小图片。')
+    return { dataUrl, width, height }
+  } finally {
+    loaded.cleanup()
+  }
 }
 
 function fileToDataUrl(file: File): Promise<string> {
@@ -89,11 +209,24 @@ export async function processImageFile(
     throw new Error('暂仅支持 PNG、JPEG、WebP 和 GIF 图片。')
   }
   if (file.size > MAX_IMAGE_BYTES) throw new Error('图片超过 10 MB，请先压缩后再插入。')
+
+  const headerBytes = await readFileHeader(file, MAGIC_READ_BYTES)
+  const detectedMime = detectImageMimeByMagic(headerBytes)
+  if (!detectedMime) {
+    throw new Error('图片文件头无效，仅支持真实的 PNG、JPEG、WebP 和 GIF 图片。')
+  }
+  if (detectedMime !== file.type) {
+    throw new Error('图片文件内容与声明的类型不匹配，请检查图片格式。')
+  }
+  validateHeaderDimensions(headerBytes, detectedMime)
+
   const opts = {
     ...DEFAULT_OPTIONS,
     // Preserve transparency by default; GIF is kept unchanged to preserve animation.
     format:
-      file.type === 'image/png' || file.type === 'image/webp' ? file.type : DEFAULT_OPTIONS.format,
+      detectedMime === 'image/png' || detectedMime === 'image/webp'
+        ? detectedMime
+        : DEFAULT_OPTIONS.format,
     ...options,
   } satisfies Required<ImageInsertOptions>
   if (
@@ -110,7 +243,7 @@ export async function processImageFile(
 
   // Only compress if the image is large or not already a small format
   const shouldCompress =
-    file.type !== 'image/gif' && (file.size > 200 * 1024 || file.type === 'image/png')
+    detectedMime !== 'image/gif' && (file.size > 200 * 1024 || detectedMime === 'image/png')
 
   let dataUrl: string
   let compressedSize: number
@@ -123,7 +256,13 @@ export async function processImageFile(
       Math.floor((base64.length * 3) / 4) -
       (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0)
   } else {
+    // Even small JPEG/WebP and GIF files must pass real image decode + pixel cap checks.
+    const verified = await loadAndValidateImage(file)
+    verified.cleanup()
     dataUrl = await fileToDataUrl(file)
+    if (!dataUrl.startsWith(`data:${detectedMime};base64,`)) {
+      throw new Error('图片编码格式异常，请检查图片文件。')
+    }
     compressedSize = originalSize
   }
 
@@ -168,45 +307,4 @@ export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-/**
- * Creates a CodeMirror extension that handles image paste and drop events.
- */
-export function createImageHandler(
-  onInsert: (markdown: string, stats: { originalSize: number; compressedSize: number }) => void,
-) {
-  return [
-    {
-      // This will be used as a DOM event handler on the editor
-      handlePaste: async (event: ClipboardEvent) => {
-        const files = getImageFilesFromClipboard(event)
-        if (files.length === 0) return false
-
-        event.preventDefault()
-        for (const file of files) {
-          const result = await processImageFile(file)
-          onInsert(result.markdown, {
-            originalSize: result.originalSize,
-            compressedSize: result.compressedSize,
-          })
-        }
-        return true
-      },
-      handleDrop: async (event: DragEvent) => {
-        const files = getImageFilesFromDragDrop(event)
-        if (files.length === 0) return false
-
-        event.preventDefault()
-        for (const file of files) {
-          const result = await processImageFile(file)
-          onInsert(result.markdown, {
-            originalSize: result.originalSize,
-            compressedSize: result.compressedSize,
-          })
-        }
-        return true
-      },
-    },
-  ]
 }

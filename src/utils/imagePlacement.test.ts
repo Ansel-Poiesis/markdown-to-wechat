@@ -66,4 +66,38 @@ describe('人文图位', () => {
     for (const action of ['earlier', 'later', 'join', 'split'] as const)
       expect(placeImage(doc, 9, action)).toBeUndefined()
   })
+
+  it('recognizes single-quoted titles and angle-bracket URLs and reports exact line and src', () => {
+    const doc = [
+      '正文里有一张 ![行内图](https://example.org/inline.png) 不算独立图',
+      '',
+      "![图A](https://example.org/a.png '单引号标题')",
+      '![图B](<https://example.org/b.png>)',
+      '',
+      '![图C](<https://example.org/dir/c.png> "双引号标题")',
+    ].join('\n')
+
+    const figures = inspectImagePlacement(doc)
+    expect(figures).toHaveLength(2)
+    expect(figures[0]).toMatchObject({
+      startLine: 3,
+      endLine: 4,
+      line: 3,
+      src: 'https://example.org/a.png',
+      srcs: ['https://example.org/a.png', 'https://example.org/b.png'],
+      alts: ['图A', '图B'],
+      items: [
+        { line: 3, alt: '图A', src: 'https://example.org/a.png' },
+        { line: 4, alt: '图B', src: 'https://example.org/b.png' },
+      ],
+    })
+    expect(figures[1]).toMatchObject({
+      startLine: 6,
+      endLine: 6,
+      line: 6,
+      src: 'https://example.org/dir/c.png',
+      alts: ['图C'],
+      items: [{ line: 6, alt: '图C', src: 'https://example.org/dir/c.png' }],
+    })
+  })
 })

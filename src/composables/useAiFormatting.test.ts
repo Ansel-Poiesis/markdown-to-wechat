@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAiFormatting } from '@/composables/useAiFormatting'
+import { computeFormatDiffSummary, useAiFormatting } from '@/composables/useAiFormatting'
 
 describe('useAiFormatting', () => {
   beforeEach(() => setActivePinia(createPinia()))
@@ -45,5 +45,50 @@ describe('useAiFormatting', () => {
     expect(applyContent).not.toHaveBeenCalled()
     expect(content.value).toBe('原文')
     expect(formatting.canUndo.value).toBe(false)
+  })
+
+  it('clears cached session API keys and exposes structured anti-hallucination diff summary', async () => {
+    const original =
+      '2024 年营收增长 38.5%，详见 [官网](https://example.com/report)。\n\n第二段说明。'
+    const formatted =
+      '## 摘要\n\n1. 2025 年营收增长 38.5%，详见 [镜像](https://hallucinated.invalid/x)。\n\n第二段说明。'
+    const content = ref(original)
+    const formatting = useAiFormatting({
+      content: computed(() => content.value),
+      applyContent: (value) => {
+        content.value = value
+      },
+      formatClient: vi.fn(async () => formatted),
+    })
+
+    expect(formatting.requiresApiKey.value).toBe(true)
+    expect(formatting.hasBrowserApiKey.value).toBe(false)
+    await formatting.confirmFormat('session-secret-key')
+    expect(formatting.requiresApiKey.value).toBe(false)
+    expect(formatting.hasBrowserApiKey.value).toBe(true)
+
+    expect(formatting.formatDiffSummary.value).toMatchObject({
+      paragraphDelta: 1,
+      missingNumbers: ['2024'],
+      addedNumbers: ['2025'],
+      missingUrls: ['https://example.com/report'],
+      addedUrls: ['https://hallucinated.invalid/x'],
+      hasSuspiciousChanges: true,
+    })
+
+    formatting.clearBrowserApiKey()
+    expect(formatting.hasBrowserApiKey.value).toBe(false)
+    expect(formatting.requiresApiKey.value).toBe(true)
+
+    formatting.undoFormat()
+    expect(formatting.formatDiffSummary.value).toBeNull()
+
+    const cleanSummary = computeFormatDiffSummary(
+      '第一段 2026 年增长 15%。\n\n第二段。',
+      '## 标题\n\n1. 第一段 2026 年增长 15%。\n\n2. 第二段。',
+    )
+    expect(cleanSummary.addedNumbers).toEqual([])
+    expect(cleanSummary.missingNumbers).toEqual([])
+    expect(cleanSummary.hasSuspiciousChanges).toBe(false)
   })
 })

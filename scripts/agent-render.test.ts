@@ -4,10 +4,12 @@ import {
   closeSync,
   existsSync,
   ftruncateSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -90,6 +92,11 @@ describe('agent CLI process and integrity contract', { timeout: 30_000 }, () => 
     })
     const expected = renderAgentArticle(parseAgentRequest(readFileSync(path, 'utf8')))
     expect(readFileSync(join(result.body.jobDir, 'article.html'), 'utf8')).toBe(expected.document)
+    const review = JSON.parse(readFileSync(join(result.body.jobDir, 'review.json'), 'utf8'))
+    expect(review).toMatchObject({ valid: true, imageCount: 0 })
+    expect(result.body.manifest.artifacts.map((a: { path: string }) => a.path)).toContain(
+      'review.json',
+    )
     for (const artifact of result.body.manifest.artifacts) {
       const buffer = readFileSync(join(result.body.jobDir, artifact.path))
       expect(buffer.length).toBe(artifact.bytes)
@@ -141,7 +148,11 @@ describe('agent CLI process and integrity contract', { timeout: 30_000 }, () => 
 
   it.each([
     ['path-network', { markdown: undefined, inputPath: '\\\\server\\private.md' }],
+    ['path-mixed-unc-1', { markdown: undefined, inputPath: '\\/server\\private.md' }],
+    ['path-mixed-unc-2', { markdown: undefined, inputPath: '/\\server\\private.md' }],
     ['path-device', { markdown: undefined, inputPath: 'NUL.txt' }],
+    ['path-conin', { markdown: undefined, inputPath: 'CONIN$.md' }],
+    ['path-com-sup', { markdown: undefined, inputPath: 'COM\u00b9.md' }],
     ['path-stream', { markdown: undefined, inputPath: 'safe.md:secret' }],
     ['path-control', { markdown: undefined, inputPath: 'bad\n.md' }],
     ['path-secret', { markdown: undefined, inputPath: '.env' }],
@@ -236,5 +247,101 @@ describe('agent CLI process and integrity contract', { timeout: 30_000 }, () => 
     expect(() => inspectImageHeader(webp)).toThrow('图片必须')
     const malformedJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xda, 0xff, 0xd9])
     expect(() => inspectImageHeader(malformedJpeg)).toThrow('图片必须')
+  })
+
+  it('blocks inputPath escape by default and requires explicit --allow-external-input', () => {
+    const reqDir = join(directory, 'req-box')
+    const extDir = join(directory, 'ext-box')
+    mkdirSync(reqDir, { recursive: true })
+    mkdirSync(extDir, { recursive: true })
+    const externalMd = join(extDir, 'outside.md')
+    writeFileSync(externalMd, '# 外部稿\n\n仅授权可读', { flag: 'wx' })
+
+    const relEscapeReq = join(reqDir, 'escape-rel.json')
+    writeFileSync(
+      relEscapeReq,
+      JSON.stringify({ schemaVersion: 1, taskId: 'escape-rel', inputPath: '../ext-box/outside.md' }),
+      { flag: 'wx' },
+    )
+    const denied = run(['validate', '--request', relEscapeReq])
+    expect(denied.status).toBe(1)
+    expect(denied.body.error.code).toBe('UNSAFE_PATH')
+
+    const allowed = run(['validate', '--request', relEscapeReq, '--allow-external-input'])
+    expect(allowed.status).toBe(0)
+    expect(allowed.body.request.markdown).toContain('仅授权可读')
+
+    const absReq = join(reqDir, 'escape-abs.json')
+    writeFileSync(
+      absReq,
+      JSON.stringify({ schemaVersion: 1, taskId: 'escape-abs', inputPath: externalMd }),
+      { flag: 'wx' },
+    )
+    expect(run(['validate', '--request', absReq]).status).toBe(1)
+    expect(run(['validate', '--request', absReq, '--allow-external-input']).status).toBe(0)
+  })
+
+  it('blocks nested symlink / Windows NTFS Junction ancestors across input, output-root, and attach-image', () => {
+    const workspace = join(directory, 'junc-ws')
+    const outside = join(directory, 'junc-outside')
+    mkdirSync(workspace, { recursive: true })
+    mkdirSync(outside, { recursive: true })
+    writeFileSync(join(outside, 'secret.md'), '# secret', { flag: 'wx' })
+    writeFileSync(join(outside, 'pic.png'), png, { flag: 'wx' })
+
+    const linkDir = join(workspace, 'link-dir')
+    symlinkSync(outside, linkDir, process.platform === 'win32' ? 'junction' : 'dir')
+
+    // 1. Ancestor junction in inputPath blocked (even with --allow-external-input)
+    const reqViaJunc = join(workspace, 'junc-read.json')
+    writeFileSync(
+      reqViaJunc,
+      JSON.stringify({ schemaVersion: 1, taskId: 'junc-read', inputPath: 'link-dir/secret.md' }),
+      { flag: 'wx' },
+    )
+    expect(run(['validate', '--request', reqViaJunc]).body.error.code).toBe('UNSAFE_PATH')
+    expect(
+      run(['validate', '--request', reqViaJunc, '--allow-external-input']).body.error.code,
+    ).toBe('UNSAFE_PATH')
+
+    // 2. Ancestor junction in --output-root blocked BEFORE mkdirSync (outside stays clean!)
+    const okReq = request('junc-write-01')
+    const writeEscaped = run([
+      'render',
+      '--request',
+      okReq,
+      '--output-root',
+      join(linkDir, 'escaped-jobs'),
+    ])
+    expect(writeEscaped.status).toBe(1)
+    expect(writeEscaped.body.error.code).toBe('UNSAFE_PATH')
+    expect(existsSync(join(outside, 'escaped-jobs'))).toBe(false)
+
+    // 3. Ancestor junction in attach-image (--job-dir or --image) blocked
+    const realJobs = join(outside, 'real-jobs')
+    const imgJobReq = request('junc-img-01', { output: 'imagegen-long' })
+    const created = run(['render', '--request', imgJobReq, '--output-root', realJobs])
+    expect(created.status).toBe(0)
+
+    const attachJobViaJunc = run([
+      'attach-image',
+      '--job-dir',
+      join(linkDir, 'real-jobs', 'junc-img-01'),
+      '--image',
+      join(outside, 'pic.png'),
+    ])
+    expect(attachJobViaJunc.status).toBe(1)
+    expect(attachJobViaJunc.body.error.code).toBe('UNSAFE_PATH')
+
+    const attachImgViaJunc = run([
+      'attach-image',
+      '--job-dir',
+      created.body.jobDir,
+      '--image',
+      join(linkDir, 'pic.png'),
+    ])
+    expect(attachImgViaJunc.status).toBe(1)
+    expect(attachImgViaJunc.body.error.code).toBe('UNSAFE_PATH')
+    expect(existsSync(join(created.body.jobDir, 'image-attachment'))).toBe(false)
   })
 })

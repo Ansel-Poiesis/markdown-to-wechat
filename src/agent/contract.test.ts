@@ -21,7 +21,21 @@ describe('strict shared agent contract', () => {
     })
     const themes = discoverAgentCapabilities().themes
     expect(themes).toHaveLength(12)
-    expect(themes).toContainEqual({ id: 'renwen', label: '人文' })
+    expect(themes).toContainEqual(
+      expect.objectContaining({
+        id: 'renwen',
+        label: '人文',
+        autoTocAt: null,
+        typography: expect.objectContaining({ font: 'sans', lineHeight: 2.1 }),
+      }),
+    )
+    expect(themes).toContainEqual(
+      expect.objectContaining({
+        id: 'songyan',
+        label: '松烟',
+        autoTocAt: 3,
+      }),
+    )
     expect(validateAgentRequest(request)).toEqual(request)
   })
 

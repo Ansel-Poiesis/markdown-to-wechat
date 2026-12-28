@@ -1,13 +1,46 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, session, shell } = require('electron')
 const { join } = require('path')
 const { pathToFileURL } = require('url')
 
 let mainWindow = null
 const activeMimoRequests = new Map()
 const allowedMimoHosts = new Set(['api.xiaomimimo.com', 'token-plan-cn.xiaomimimo.com'])
-const rendererUrl = new URL(
-  process.env.VITE_DEV_SERVER_URL || pathToFileURL(join(__dirname, '../dist/index.html')).href,
-)
+const allowedDevHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
+const FEEDBACK_EMAIL_COOLDOWN_MS = 5_000
+let lastFeedbackEmailAt = -Infinity
+
+const PROD_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://api.xiaomimimo.com https://token-plan-cn.xiaomimimo.com https://formsubmit.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const DEV_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' ws://localhost:* ws://127.0.0.1:* ws://[::1]:* https://api.xiaomimimo.com https://token-plan-cn.xiaomimimo.com https://formsubmit.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+function resolveDevServerUrl() {
+  // Packaged builds must NEVER trust VITE_DEV_SERVER_URL from the host environment.
+  if (app.isPackaged) return null
+  const raw = process.env.VITE_DEV_SERVER_URL
+  if (typeof raw !== 'string' || !raw.trim()) return null
+  try {
+    const parsed = new URL(raw)
+    if (
+      parsed.protocol !== 'http:' ||
+      !allowedDevHosts.has(parsed.hostname) ||
+      parsed.username ||
+      parsed.password
+    ) {
+      return null
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+const packagedRendererUrl = pathToFileURL(join(__dirname, '../dist/index.html'))
+const devServerUrl = resolveDevServerUrl()
+const rendererUrl = devServerUrl || packagedRendererUrl
+const activeCsp = devServerUrl ? DEV_CSP : PROD_CSP
+const hardenedSessions = new WeakSet()
+const hardenedContents = new WeakSet()
 
 function isRendererUrl(value) {
   try {
@@ -252,6 +285,11 @@ ipcMain.handle('feedback:open-email', async (event, mailto) => {
   ) {
     throw new Error('反馈收件地址无效')
   }
+  const now = Date.now()
+  if (now - lastFeedbackEmailAt < FEEDBACK_EMAIL_COOLDOWN_MS) {
+    throw new Error('反馈邮件触发过于频繁，请 5 秒后再试')
+  }
+  lastFeedbackEmailAt = now
   await shell.openExternal(url.toString())
 })
 
@@ -267,13 +305,54 @@ function abortable(task, signal) {
   })
 }
 
+function hardenSession(targetSession) {
+  if (!targetSession || hardenedSessions.has(targetSession)) return
+  hardenedSessions.add(targetSession)
+  targetSession.setPermissionRequestHandler?.((_contents, _permission, callback) => callback(false))
+  targetSession.setPermissionCheckHandler?.(() => false)
+  targetSession.webRequest?.onHeadersReceived?.((details, callback) => {
+    const responseHeaders = {}
+    if (details?.responseHeaders && typeof details.responseHeaders === 'object') {
+      for (const [key, value] of Object.entries(details.responseHeaders)) {
+        if (key.toLowerCase() === 'content-security-policy') continue
+        responseHeaders[key] = value
+      }
+    }
+    responseHeaders['Content-Security-Policy'] = [activeCsp]
+    callback({ responseHeaders })
+  })
+}
+
+function hardenWebContents(contents) {
+  if (!contents || hardenedContents.has(contents)) return
+  hardenedContents.add(contents)
+  contents.setWindowOpenHandler?.(({ url }) => {
+    try {
+      const parsed = new URL(url)
+      if (parsed.protocol === 'https:') {
+        void shell.openExternal(parsed.toString())
+      }
+    } catch {
+      // Ignore malformed external URLs.
+    }
+    return { action: 'deny' }
+  })
+  contents.on?.('will-navigate', (event, url) => {
+    if (!isRendererUrl(url)) event.preventDefault()
+  })
+  contents.on?.('will-redirect', (event, url) => {
+    if (!isRendererUrl(url)) event.preventDefault()
+  })
+  contents.on?.('will-attach-webview', (event) => event.preventDefault())
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
     minWidth: 800,
     minHeight: 600,
-    title: '微信 Markdown 排版工具',
+    title: '微信 Markdown 排版',
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -284,35 +363,17 @@ function createWindow() {
     autoHideMenuBar: true,
   })
 
-  // 开发模式加载 Vite dev server，生产模式加载打包后的文件
-  if (process.env.VITE_DEV_SERVER_URL) {
-    mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL)
+  // Only load verified loopback Vite dev server when unpackaged; packaged builds always load dist/index.html.
+  if (devServerUrl) {
+    mainWindow.loadURL(devServerUrl.href)
     mainWindow.webContents.openDevTools()
   } else {
     mainWindow.loadFile(join(__dirname, '../dist/index.html'))
   }
 
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    try {
-      const parsed = new URL(url)
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        void shell.openExternal(parsed.toString())
-      }
-    } catch {
-      // Ignore malformed external URLs.
-    }
-    return { action: 'deny' }
-  })
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!isRendererUrl(url)) event.preventDefault()
-  })
-  mainWindow.webContents.on('will-redirect', (event, url) => {
-    if (!isRendererUrl(url)) event.preventDefault()
-  })
-  mainWindow.webContents.on('will-attach-webview', (event) => event.preventDefault())
-  mainWindow.webContents.session?.setPermissionRequestHandler((_contents, _permission, callback) =>
-    callback(false),
-  )
+  hardenWebContents(mainWindow.webContents)
+  hardenSession(mainWindow.webContents.session)
+
   mainWindow.webContents.on('render-process-gone', () => {
     for (const controller of activeMimoRequests.values()) controller.abort()
   })
@@ -323,18 +384,37 @@ function createWindow() {
   })
 }
 
-app.whenReady().then(() => {
-  createWindow()
+const hasSingleInstanceLock =
+  typeof app.requestSingleInstanceLock === 'function' ? app.requestSingleInstanceLock() : true
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow()
+if (!hasSingleInstanceLock) {
+  app.quit?.()
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow || mainWindow.isDestroyed?.()) return
+    if (mainWindow.isMinimized?.()) mainWindow.restore?.()
+    mainWindow.focus?.()
+  })
+
+  app.on('web-contents-created', (_event, contents) => {
+    hardenWebContents(contents)
+    hardenSession(contents?.session)
+  })
+
+  app.whenReady().then(() => {
+    hardenSession(session?.defaultSession)
+    createWindow()
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow()
+      }
+    })
+  })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit()
     }
   })
-})
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit()
-  }
-})
+}

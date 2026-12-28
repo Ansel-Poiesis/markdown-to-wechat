@@ -21,6 +21,21 @@ import {
   type AgentRenderRequest,
 } from '../src/agent/contract'
 import { renderAgentArticle } from '../src/agent/render'
+import { reviewArticle } from './article-review'
+import {
+  inspectImageHeader as inspectImageHeaderCore,
+  InvalidImageError,
+  type ImageHeader as CoreImageHeader,
+} from './lib/image-guard'
+import {
+  assertInsideRoot,
+  assertNoSymlinkAncestors,
+  assertSafeLocalPath,
+  assertSafeRelativePath,
+  expectedRealpathForNewTarget,
+  sameCanonicalPath,
+  UnsafePathError,
+} from './lib/path-guard'
 
 const REQUEST_MAX_BYTES = 16 * 1024 * 1024
 const SOURCE_MAX_BYTES = 8 * 1024 * 1024
@@ -39,36 +54,34 @@ class AgentCliError extends Error {
   }
 }
 
-function localPath(value: string): string {
-  for (let index = 0; index < value.length; index++) {
-    if (value.charCodeAt(index) < 32) throw new AgentCliError('UNSAFE_PATH', '本地路径不能含控制字符')
-  }
-  if (
-    !value ||
-    value.length > 4096 ||
-    /[<>"|?*]/.test(value) ||
-    /^[\\/]{2}/.test(value) ||
-    /:/.test(value.replace(/^[A-Za-z]:[\\/]/, ''))
-  ) {
-    throw new AgentCliError(
-      'UNSAFE_PATH',
-      '仅接受普通本地路径，不接受网络、设备、URL、ADS 或控制字符路径',
-    )
-  }
-  for (const part of value.split(/[\\/]/)) {
-    if (
-      part !== '.' &&
-      part !== '..' &&
-      (/[. ]$/.test(part) || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(part))
-    ) {
-      throw new AgentCliError('UNSAFE_PATH', '路径包含系统保留名称或不确定的尾缀')
+function wrapPathGuard<T>(fn: () => T): T {
+  try {
+    return fn()
+  } catch (error) {
+    if (error instanceof UnsafePathError) {
+      throw new AgentCliError(error.code, error.message, 1)
     }
+    throw error
   }
-  return value
+}
+
+function localPath(value: string): string {
+  return wrapPathGuard(() => assertSafeLocalPath(value))
+}
+
+function decodeUtf8(buffer: Buffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer)
+  } catch (error) {
+    if (error instanceof TypeError)
+      throw new AgentCliError('INVALID_UTF8', '输入必须是有效 UTF-8 文件')
+    throw error
+  }
 }
 
 /** Allocate only after stat, then bounded reads: concurrent growth cannot bypass the cap. */
 function readBounded(path: string, maximum: number): Buffer {
+  wrapPathGuard(() => assertNoSymlinkAncestors(path))
   const entry = lstatSync(path)
   if (entry.isSymbolicLink() || !entry.isFile())
     throw new AgentCliError('UNSAFE_PATH', '只接受普通文件，不接受符号链接或设备')
@@ -94,22 +107,32 @@ function readBounded(path: string, maximum: number): Buffer {
 }
 
 function readUtf8(path: string, maximum: number): string {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(readBounded(path, maximum))
-  } catch (error) {
-    if (error instanceof TypeError)
-      throw new AgentCliError('INVALID_UTF8', '输入必须是有效 UTF-8 文件')
-    throw error
-  }
+  return decodeUtf8(readBounded(path, maximum))
 }
 
-function loadRequest(pathValue: string): AgentRenderRequest {
+function loadRequest(
+  pathValue: string,
+  options: { allowExternalInput?: boolean } = {},
+): AgentRenderRequest {
   const path = resolve(localPath(pathValue))
+  wrapPathGuard(() => assertNoSymlinkAncestors(path))
   if (extname(path).toLowerCase() !== '.json')
     throw new AgentCliError('INVALID_REQUEST_PATH', '请求文件必须是 .json')
   const request = parseAgentRequest(readUtf8(path, REQUEST_MAX_BYTES), 'cli')
   if (request.inputPath === undefined) return request
-  const input = resolve(dirname(path), localPath(request.inputPath))
+
+  const requestDir = dirname(path)
+  const rawInputPath = localPath(request.inputPath)
+  let input: string
+  if (options.allowExternalInput) {
+    input = resolve(requestDir, rawInputPath)
+    wrapPathGuard(() => assertNoSymlinkAncestors(input))
+  } else {
+    wrapPathGuard(() => assertSafeRelativePath(rawInputPath))
+    const candidate = resolve(requestDir, rawInputPath)
+    input = wrapPathGuard(() => assertInsideRoot(requestDir, candidate))
+  }
+
   if (!['.md', '.markdown', '.txt'].includes(extname(input).toLowerCase()))
     throw new AgentCliError('INVALID_SOURCE_PATH', 'inputPath 仅接受 .md / .markdown / .txt 文件')
   const { inputPath: _inputPath, ...rest } = request
@@ -125,6 +148,7 @@ interface Artifact {
 function createJob(request: AgentRenderRequest, outputRoot: string) {
   // Render before writing: input/expansion errors leave no misleading partial job.
   const result = renderAgentArticle(request)
+  const review = reviewArticle(request.markdown!, result.rendered)
   const files: Record<string, string> = {
     'article.md': request.markdown!,
     'request.json': json(result.request),
@@ -132,16 +156,22 @@ function createJob(request: AgentRenderRequest, outputRoot: string) {
     'article.html': result.document,
     'render.json': json(result.rendered),
     'compatibility.json': json(result.compatibility),
+    'review.json': json(review),
   }
   if (result.imagegen) {
     files['imagegen-task.json'] = json(result.imagegen)
     files['imagegen-prompt.txt'] = result.imagegen.prompt
   }
   const root = resolve(localPath(outputRoot))
+  // Validate ALL existing ancestors BEFORE mkdirSync so a parent NTFS Junction cannot redirect creation.
+  const expectedRealRoot = wrapPathGuard(() => expectedRealpathForNewTarget(root))
   mkdirSync(root, { recursive: true })
-  if (lstatSync(root).isSymbolicLink())
-    throw new AgentCliError('UNSAFE_PATH', 'output-root 不能是符号链接')
-  const jobDir = join(realpathSync(root), request.taskId)
+  wrapPathGuard(() => assertNoSymlinkAncestors(root))
+  const actualRealRoot = realpathSync(root)
+  if (!sameCanonicalPath(actualRealRoot, expectedRealRoot)) {
+    throw new AgentCliError('UNSAFE_PATH', 'output-root 真实路径与预期不符，拒绝写入')
+  }
+  const jobDir = join(actualRealRoot, request.taskId)
   try {
     mkdirSync(jobDir)
   } catch (error) {
@@ -185,152 +215,28 @@ function createJob(request: AgentRenderRequest, outputRoot: string) {
   }
 }
 
-export interface ImageHeader {
-  format: 'png' | 'jpeg' | 'webp'
-  width: number
-  height: number
-  extension: string
-}
+export type ImageHeader = Exclude<CoreImageHeader, { format: 'gif' }>
 
 /** Header/container checks only. They do not prove complete decode, visual quality or OCR fidelity. */
 export function inspectImageHeader(buffer: Buffer): ImageHeader {
-  let image: ImageHeader | undefined
-  if (
-    buffer.length >= 45 &&
-    buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-  ) {
-    let position = 8
-    let sawData = false
-    let finished = false
-    while (position + 12 <= buffer.length) {
-      const length = buffer.readUInt32BE(position)
-      if (length > buffer.length - position - 12) break
-      const type = buffer.toString('ascii', position + 4, position + 8)
-      if (position === 8) {
-        if (type !== 'IHDR' || length !== 13) break
-        image = {
-          format: 'png',
-          extension: '.png',
-          width: buffer.readUInt32BE(position + 8),
-          height: buffer.readUInt32BE(position + 12),
-        }
-      }
-      if (type === 'IDAT' && length > 0) sawData = true
-      position += length + 12
-      if (type === 'IEND') {
-        finished = length === 0 && position === buffer.length
-        break
-      }
+  try {
+    return inspectImageHeaderCore(buffer, { allowGif: false }) as ImageHeader
+  } catch (error) {
+    if (error instanceof InvalidImageError) {
+      throw new AgentCliError(error.code, error.message, 4)
     }
-    if (!sawData || !finished) image = undefined
-  } else if (
-    buffer.length >= 12 &&
-    buffer[0] === 0xff &&
-    buffer[1] === 0xd8 &&
-    buffer.at(-2) === 0xff &&
-    buffer.at(-1) === 0xd9
-  ) {
-    let position = 2
-    let sawScan = false
-    while (position + 4 <= buffer.length) {
-      if (buffer[position] !== 0xff) break
-      while (buffer[position] === 0xff) position++
-      const marker = buffer[position++]!
-      if (marker === 0xda) {
-        if (position + 2 > buffer.length) break
-        const length = buffer.readUInt16BE(position)
-        sawScan = length >= 6 && position + length < buffer.length - 2
-        break
-      }
-      if (marker === 0xd9 || marker === 0x00) break
-      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue
-      if (position + 2 > buffer.length) break
-      const length = buffer.readUInt16BE(position)
-      if (length < 2 || position + length > buffer.length) break
-      if (
-        [0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(
-          marker,
-        ) &&
-        length >= 8
-      ) {
-        image = {
-          format: 'jpeg',
-          extension: '.jpg',
-          height: buffer.readUInt16BE(position + 3),
-          width: buffer.readUInt16BE(position + 5),
-        }
-      }
-      position += length
-    }
-    if (!sawScan) image = undefined
-  } else if (
-    buffer.length >= 30 &&
-    buffer.toString('ascii', 0, 4) === 'RIFF' &&
-    buffer.toString('ascii', 8, 12) === 'WEBP' &&
-    buffer.readUInt32LE(4) + 8 === buffer.length
-  ) {
-    let position = 12
-    while (position + 8 <= buffer.length) {
-      const type = buffer.toString('ascii', position, position + 4)
-      const length = buffer.readUInt32LE(position + 4)
-      const data = position + 8
-      if (length > buffer.length - data) break
-      if (
-        type === 'ANIM' ||
-        type === 'ANMF' ||
-        (type === 'VP8X' && length >= 1 && (buffer[data]! & 2) !== 0)
-      ) {
-        throw new AgentCliError('INVALID_IMAGE', '只接受静态 WebP 图片', 4)
-      }
-      if (
-        type === 'VP8 ' &&
-        length >= 10 &&
-        buffer.subarray(data + 3, data + 6).equals(Buffer.from([0x9d, 0x01, 0x2a]))
-      ) {
-        image = {
-          format: 'webp',
-          extension: '.webp',
-          width: buffer.readUInt16LE(data + 6) & 0x3fff,
-          height: buffer.readUInt16LE(data + 8) & 0x3fff,
-        }
-      } else if (type === 'VP8L' && length >= 5 && buffer[data] === 0x2f) {
-        const bits = buffer.readUInt32LE(data + 1)
-        image = {
-          format: 'webp',
-          extension: '.webp',
-          width: (bits & 0x3fff) + 1,
-          height: ((bits >>> 14) & 0x3fff) + 1,
-        }
-      }
-      position = data + length + (length % 2)
-    }
-    if (position !== buffer.length) image = undefined
+    throw error
   }
-  if (
-    !image ||
-    image.width < 1 ||
-    image.height < 1 ||
-    image.width > 32_768 ||
-    image.height > 32_768 ||
-    image.width * image.height > 100_000_000
-  ) {
-    throw new AgentCliError(
-      'INVALID_IMAGE',
-      '图片必须是有有效尺寸与基本容器结构的 PNG/JPEG/静态 WebP，最多 1 亿像素及单边 32768',
-      4,
-    )
-  }
-  return image
 }
 
 function attachImage(jobValue: string, imageValue: string) {
   const jobDir = resolve(localPath(jobValue))
-  if (!lstatSync(jobDir).isDirectory() || lstatSync(jobDir).isSymbolicLink())
+  wrapPathGuard(() => assertNoSymlinkAncestors(jobDir))
+  const jobEntry = lstatSync(jobDir)
+  if (!jobEntry.isDirectory() || jobEntry.isSymbolicLink())
     throw new AgentCliError('INVALID_JOB', '任务必须是普通目录', 3)
   const manifestBytes = readBounded(join(jobDir, 'manifest.json'), 1024 * 1024)
-  const manifest = JSON.parse(
-    new TextDecoder('utf-8', { fatal: true }).decode(manifestBytes),
-  ) as Record<string, unknown>
+  const manifest = JSON.parse(decodeUtf8(manifestBytes)) as Record<string, unknown>
   const manifestKeys = [
     'schemaVersion',
     'taskId',
@@ -362,7 +268,7 @@ function attachImage(jobValue: string, imageValue: string) {
   ) {
     throw new AgentCliError('INVALID_JOB_STATE', '只可将真实图片接回 waiting_for_imagegen 任务', 3)
   }
-  const expected = [
+  const requiredArtifacts = [
     'article.md',
     'request.json',
     'article.fragment.html',
@@ -372,15 +278,22 @@ function attachImage(jobValue: string, imageValue: string) {
     'imagegen-task.json',
     'imagegen-prompt.txt',
   ]
-  if (!Array.isArray(manifest.artifacts) || manifest.artifacts.length !== expected.length)
+  const allowedArtifacts = new Set([...requiredArtifacts, 'review.json'])
+  if (
+    !Array.isArray(manifest.artifacts) ||
+    manifest.artifacts.length < requiredArtifacts.length ||
+    manifest.artifacts.length > allowedArtifacts.size
+  )
     throw new AgentCliError('INTEGRITY_FAILED', '任务制品清单不完整', 4)
+
   const seen = new Set<string>()
+  let verifiedRequestBytes: Buffer | undefined
   for (const item of manifest.artifacts as Artifact[]) {
     if (
       !item ||
       typeof item !== 'object' ||
       Object.keys(item).some((key) => !['path', 'sha256', 'bytes'].includes(key)) ||
-      !expected.includes(item.path) ||
+      !allowedArtifacts.has(item.path) ||
       seen.has(item.path) ||
       !/^[a-f0-9]{64}$/.test(item.sha256) ||
       !Number.isSafeInteger(item.bytes) ||
@@ -393,11 +306,18 @@ function attachImage(jobValue: string, imageValue: string) {
     const buffer = readBounded(join(jobDir, item.path), ARTIFACT_MAX_BYTES)
     if (buffer.length !== item.bytes || sha256(buffer) !== item.sha256)
       throw new AgentCliError('INTEGRITY_FAILED', `任务制品已变化：${item.path}`, 4)
+    if (item.path === 'request.json') verifiedRequestBytes = buffer
   }
-  const request = parseAgentRequest(readUtf8(join(jobDir, 'request.json'), REQUEST_MAX_BYTES))
+  if (!requiredArtifacts.every((name) => seen.has(name)) || !verifiedRequestBytes) {
+    throw new AgentCliError('INTEGRITY_FAILED', '任务制品清单缺少必需制品', 4)
+  }
+  // Reuse the already hash-verified request.json buffer directly (eliminates TOCTOU second read).
+  const request = parseAgentRequest(decodeUtf8(verifiedRequestBytes))
   if (request.taskId !== manifest.taskId || request.output !== 'imagegen-long')
     throw new AgentCliError('INVALID_JOB_STATE', '任务合同与清单不一致', 3)
-  const buffer = readBounded(resolve(localPath(imageValue)), IMAGE_MAX_BYTES)
+  const imagePath = resolve(localPath(imageValue))
+  wrapPathGuard(() => assertNoSymlinkAncestors(imagePath))
+  const buffer = readBounded(imagePath, IMAGE_MAX_BYTES)
   const header = inspectImageHeader(buffer)
   const attachmentDir = join(jobDir, 'image-attachment')
   try {
@@ -449,6 +369,7 @@ export function runAgentCli(args: string[]) {
       'output-root': { type: 'string' },
       'job-dir': { type: 'string' },
       image: { type: 'string' },
+      'allow-external-input': { type: 'boolean' },
     },
   })
   const optionNames = parsed.tokens
@@ -460,26 +381,34 @@ export function runAgentCli(args: string[]) {
   if (parsed.positionals.length !== 1 || !command)
     throw new AgentCliError(
       'INVALID_COMMAND',
-      '命令：discover | validate --request file.json | render --request file.json --output-root jobs | attach-image --job-dir job --image image.png',
+      '命令：discover | validate --request file.json [--allow-external-input] | render --request file.json --output-root jobs [--allow-external-input] | attach-image --job-dir job --image image.png',
     )
-  const accepted: Record<string, string[]> = {
+  const required: Record<string, string[]> = {
     discover: [],
     validate: ['request'],
     render: ['request', 'output-root'],
     'attach-image': ['job-dir', 'image'],
   }
-  if (!Object.hasOwn(accepted, command)) throw new AgentCliError('INVALID_COMMAND', '未知命令')
+  const optional: Record<string, string[]> = {
+    discover: [],
+    validate: ['allow-external-input'],
+    render: ['allow-external-input'],
+    'attach-image': [],
+  }
+  if (!Object.hasOwn(required, command)) throw new AgentCliError('INVALID_COMMAND', '未知命令')
+  const allowed = new Set([...required[command]!, ...optional[command]!])
   for (const name of Object.keys(parsed.values))
-    if (!accepted[command]!.includes(name))
-      throw new AgentCliError('INVALID_ARGUMENT', `此命令不接受 --${name}`)
-  for (const name of accepted[command]!)
+    if (!allowed.has(name)) throw new AgentCliError('INVALID_ARGUMENT', `此命令不接受 --${name}`)
+  for (const name of required[command]!)
     if (!parsed.values[name as keyof typeof parsed.values])
       throw new AgentCliError('MISSING_ARGUMENT', `缺少 --${name}`)
   if (command === 'discover')
     return { ok: true, command, ...discoverAgentCapabilities(), exitCode: 0 }
   if (command === 'attach-image')
     return attachImage(parsed.values['job-dir']!, parsed.values.image!)
-  const request = loadRequest(parsed.values.request!)
+  const request = loadRequest(parsed.values.request!, {
+    allowExternalInput: Boolean(parsed.values['allow-external-input']),
+  })
   if (command === 'validate')
     return {
       ok: true,
@@ -502,7 +431,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   } catch (error) {
     const exitCode = error instanceof AgentCliError ? error.exitCode : 1
     const code =
-      error instanceof AgentCliError || error instanceof AgentContractError
+      error instanceof AgentCliError ||
+      error instanceof AgentContractError ||
+      error instanceof UnsafePathError ||
+      error instanceof InvalidImageError
         ? error.code
         : 'COMMAND_FAILED'
     process.stdout.write(

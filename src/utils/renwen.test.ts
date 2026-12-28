@@ -31,12 +31,63 @@ describe('人文排版与图组', () => {
     })
     expect(valid).toBe(true)
     expect(html).toContain('line-height:2.7')
-    expect(html).toContain('padding:0')
+    expect(html).toContain('padding:18px 0')
     expect(html).toContain('color:#4964e3')
     expect(html).toContain('width:100%')
     expect(html).toContain('alt="相片0"')
     expect(html).not.toContain('>相片0<')
   })
+
+  it.each(['renwen', 'shuye', 'duizhao'] as const)(
+    '%s gives vertical breathing room, aligns lead left and signature right, and keeps horizontal margins on non-image blocks',
+    (theme) => {
+      const margin = theme === 'renwen' ? 10 : theme === 'shuye' ? 16 : 14
+      const doc = `# 标题测试
+
+::: lead 导语
+第一行导语文字，用来验证多行导语不再错位右对齐。
+第二行导语文字。
+:::
+
+- 列表一
+- 列表二
+
+| 列A | 列B |
+| --- | --- |
+| 值1 | 值2 |
+
+\`\`\`ts
+const x = 1
+\`\`\`
+
+参考 [外链](https://example.com) 与脚注[^1]。
+
+---
+
+::: signature 落款
+作者署名
+:::
+
+[^1]: 脚注说明`
+      const result = renderWechatMarkdown(doc, { theme, endMark: 'show', endMarkText: '完' })
+      expect(result.valid, JSON.stringify(result.issues)).toBe(true)
+      expect(result.html).toContain('padding:18px 0')
+      expect(result.html).not.toContain('overflow-wrap:anywhere')
+      expect(result.html).not.toContain('box-sizing:border-box')
+      expect(result.html).not.toContain('calc(')
+      // Lead callout must be left-aligned with horizontal margin; signature stays right-aligned
+      expect(result.html).toContain(`margin:0 ${margin}px 34px;text-align:left`)
+      expect(result.html).toContain(`margin:34px ${margin}px;text-align:right`)
+      // Table, list, code, hr, references, footnotes, endMark all carry horizontal margin
+      expect(result.html).toContain(`margin:24px ${margin}px`)
+      expect(result.html).toContain(`margin:0 ${margin}px 24px`)
+      expect(result.html).toContain(`margin:0 ${margin}px 20px`)
+      expect(result.html).toContain(`margin:36px ${margin}px`)
+      expect(result.html).toContain(`margin:28px ${margin}px 0`)
+      expect(result.html).toContain(`margin:20px ${margin}px 0`)
+      expect(result.html).toContain(`margin:32px ${margin}px 8px`)
+    },
+  )
 
   it.each([1, 2, 3, 4])('keeps %i ordered images, pairing only a diptych or triptych', (n) => {
     const text = Array.from({ length: n }, (_, i) => photo(i)).join('\n')

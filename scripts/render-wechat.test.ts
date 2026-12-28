@@ -1,5 +1,17 @@
 import { spawnSync } from 'node:child_process'
-import { linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  ftruncateSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -100,6 +112,78 @@ describe('render CLI process contract', () => {
     expect(result.status).toBe(1)
     expect(result.stdout).toBe('')
     expect(result.stderr).toContain('渲染失败')
+  })
+
+  it('never overwrites an existing --output file when HTML validation fails in fragment or document format', () => {
+    const root = mkdtempSync(join(tmpdir(), 'wechat-cli-preserve-'))
+    try {
+      const output = join(root, 'existing-good.html')
+      const original = '<section>ORIGINAL_GOOD_HTML_DO_NOT_WIPE</section>'
+      writeFileSync(output, original, 'utf8')
+
+      for (const fmt of ['fragment', 'document']) {
+        const res = run(['--format', fmt, '--output', output], '![本地图](./figure.png)')
+        expect(res.status).toBe(2)
+        expect(res.stderr).not.toBe('')
+        expect(readFileSync(output, 'utf8')).toBe(original)
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('enforces the 8 MiB input cap and returns structured JSON errors for json/review formats', () => {
+    const root = mkdtempSync(join(tmpdir(), 'wechat-cli-cap-'))
+    try {
+      const oversized = join(root, 'huge.md')
+      const fd = openSync(oversized, 'wx')
+      try {
+        ftruncateSync(fd, 8 * 1024 * 1024 + 1)
+      } finally {
+        closeSync(fd)
+      }
+      const res = run(['--format', 'json', '--input', oversized], '')
+      expect(res.status).toBe(1)
+      const body = JSON.parse(res.stdout)
+      expect(body).toMatchObject({ ok: false, format: 'json', exitCode: 1 })
+      expect(body.error.message).toContain('8 MiB')
+
+      const badReview = run(['--format', 'review', '--font-size', 'NaN'])
+      expect(badReview.status).toBe(1)
+      const reviewErr = JSON.parse(badReview.stdout)
+      expect(reviewErr).toMatchObject({ ok: false, format: 'review', exitCode: 1 })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('blocks unsafe or junction --output before embedLocalImages can stat() it', () => {
+    const root = mkdtempSync(join(tmpdir(), 'wechat-cli-outguard-'))
+    try {
+      const outside = join(root, 'outside')
+      const workspace = join(root, 'workspace')
+      mkdirSync(outside, { recursive: true })
+      mkdirSync(workspace, { recursive: true })
+      const input = join(workspace, 'post.md')
+      const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX2UAAAAASUVORK5CYII=',
+        'base64',
+      )
+      writeFileSync(join(workspace, 'pic.png'), png)
+      writeFileSync(input, '![配图](pic.png)', 'utf8')
+      const junction = join(workspace, 'link-out')
+      symlinkSync(outside, junction, process.platform === 'win32' ? 'junction' : 'dir')
+
+      for (const badOut of [join(junction, 'out.json'), '\\\\attacker\\share\\out.json', 'CON .json', 'C:']) {
+        const res = run(['--format', 'json', '--embed-images', '-i', input, '-o', badOut], '')
+        expect(res.status).toBe(1)
+        const body = JSON.parse(res.stdout)
+        expect(body).toMatchObject({ ok: false, format: 'json', error: { code: 'UNSAFE_PATH' } })
+      }
+      expect(readdirSync(outside)).toEqual([])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
 

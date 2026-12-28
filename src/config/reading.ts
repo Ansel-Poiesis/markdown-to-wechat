@@ -27,7 +27,7 @@ export function readingFont(theme: ThemeBase) {
 export function readingLine(theme: ThemeBase, text: string, compact: boolean, pause: boolean) {
   const book = theme.designKey === 'shuye'
   const size = theme.fontSize || 16
-  const edge = theme.pageMargin ?? 0
+  const edge = theme.pageMargin ?? 14
   const gap = Math.round(size * (theme.paragraphSpacing ?? 1))
   const display = text.length > 4 && text.length <= 46 && /^\*\*[^*]+\*\*$/.test(text)
   const after = compact ? Math.round(gap * 0.21) : gap
@@ -47,7 +47,7 @@ export function readingLine(theme: ThemeBase, text: string, compact: boolean, pa
 export function readingQuote(theme: ThemeBase) {
   const book = theme.designKey === 'shuye'
   const size = theme.fontSize || 16
-  const edge = theme.pageMargin ?? 0
+  const edge = theme.pageMargin ?? 14
   return {
     fontFamily: book ? hei : song,
     fontSize: `${Math.max(14, size + (book ? -2 : 1))}px`,

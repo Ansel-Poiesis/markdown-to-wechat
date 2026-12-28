@@ -122,11 +122,28 @@ export function validateWechatHtml(
 ): WechatHtmlValidation {
   const issues: WarningItem[] = []
   let parseError: ParserError['code'] | undefined
-  const fragment = parseFragment(html, {
-    onParseError: (error) => {
-      parseError ??= error.code
-    },
-  })
+  let fragment: DefaultTreeAdapterTypes.DocumentFragment
+  try {
+    fragment = parseFragment(html, {
+      onParseError: (error) => {
+        parseError ??= error.code
+      },
+    })
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error
+    return {
+      valid: false,
+      issues: [
+        {
+          level: 'danger',
+          type: 'htmlSafety',
+          text: '最终 HTML 含有非法字符或嵌套过深，无法安全解析。',
+        },
+      ],
+      leafCount: 0,
+      safeHtml: null,
+    }
+  }
   if (parseError) {
     issues.push({
       level: 'danger',

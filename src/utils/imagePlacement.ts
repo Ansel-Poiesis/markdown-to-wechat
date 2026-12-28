@@ -2,11 +2,24 @@ import { openingCodeFence, closingCodeFence, type CodeFence } from './articleStr
 import { safeImageUrl } from './markdownRenderer'
 
 type Kind = 'text' | 'quote' | 'image' | 'boundary'
-type Block = { kind: Kind; start: number; end: number; alts: string[] }
+export interface ImageFigureItem {
+  line: number
+  alt: string
+  src: string
+}
+type Block = { kind: Kind; start: number; end: number; alts: string[]; srcs: string[] }
 
 export interface ImagePosition {
   startLine: number
   endLine: number
+  /** 1-based line number of the first standalone image in this figure/group. */
+  line: number
+  /** Resolved safe src of the first standalone image in this figure/group. */
+  src: string
+  /** Resolved safe srcs of all images in this figure/group. */
+  srcs: string[]
+  /** Per-image descriptors with exact 1-based line, alt, and src. */
+  items: ImageFigureItem[]
   alts: string[]
   before: string
   after: string
@@ -16,6 +29,9 @@ export interface ImagePosition {
 }
 
 export type ImageAction = 'earlier' | 'later' | 'join' | 'split'
+
+const STANDALONE_IMAGE_RE =
+  /^!\[([^\]]*)\]\(\s*(?:<([^<>\r\n]+)>|([^)\s]+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)$/
 
 // Use the renderer's top-level image syntax. Never treat the contents of
 // a code example or a callout as independent paragraphs.
@@ -27,6 +43,7 @@ function blocksOf(lines: string[]) {
     const line = raw.trim()
     let kind: Kind = 'boundary'
     let alt = ''
+    let src = ''
     if (fence) {
       if (closingCodeFence(raw, fence)) fence = undefined
     } else if (directive) {
@@ -36,10 +53,13 @@ function blocksOf(lines: string[]) {
     } else {
       fence = openingCodeFence(raw)
       directive = /^:::\s*(lead|note|signature)(?:\s+.+)?$/.test(line)
-      const photo = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)$/.exec(line)
-      if (photo && safeImageUrl(photo[2]!)) {
+      const photo = STANDALONE_IMAGE_RE.exec(line)
+      const rawSrc = photo ? (photo[2] ?? photo[3] ?? '').trim() : ''
+      const resolvedSrc = rawSrc ? safeImageUrl(rawSrc) : ''
+      if (photo && resolvedSrc) {
         kind = 'image'
         alt = photo[1]!
+        src = resolvedSrc
       } else if (
         !fence &&
         !directive &&
@@ -53,9 +73,18 @@ function blocksOf(lines: string[]) {
     const last = blocks.at(-1)
     if (last && last.end === i - 1 && last.kind === kind) {
       last.end = i
-      if (kind === 'image') last.alts.push(alt)
+      if (kind === 'image') {
+        last.alts.push(alt)
+        last.srcs.push(src)
+      }
     } else {
-      blocks.push({ kind, start: i, end: i, alts: kind === 'image' ? [alt] : [] })
+      blocks.push({
+        kind,
+        start: i,
+        end: i,
+        alts: kind === 'image' ? [alt] : [],
+        srcs: kind === 'image' ? [src] : [],
+      })
     }
   }
   return blocks
@@ -80,10 +109,19 @@ export function inspectImagePlacement(markdown: string): ImagePosition[] {
     if (block.kind !== 'image') return []
     const prev = blocks[i - 1],
       next = blocks[i + 1]
+    const items: ImageFigureItem[] = block.alts.map((alt, offset) => ({
+      line: block.start + 1 + offset,
+      alt,
+      src: block.srcs[offset] ?? '',
+    }))
     return [
       {
         startLine: block.start + 1,
         endLine: block.end + 1,
+        line: block.start + 1,
+        src: block.srcs[0] ?? '',
+        srcs: block.srcs,
+        items,
         alts: block.alts,
         before: context(prev),
         after: context(next),

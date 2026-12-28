@@ -106,4 +106,15 @@ describe('wechatRenderer', () => {
       resolveRenderWechatOptions({ profile: 'email' as RenderWechatOptions['profile'] }),
     ).toThrow('profile')
   })
+
+  it('returns block line anchors matching the rendered blocks', () => {
+    const result = renderWechatMarkdown('# 标题\n\n第一段\n\n## 小节\n\n- 项一\n- 项二')
+    expect(result.valid).toBe(true)
+    expect(result.anchors).toEqual([
+      { blockIndex: 0, startLine: 1, endLine: 1, kind: 'cover' },
+      { blockIndex: 1, startLine: 3, endLine: 3, kind: 'paragraph' },
+      { blockIndex: 2, startLine: 5, endLine: 5, kind: 'heading' },
+      { blockIndex: 3, startLine: 7, endLine: 8, kind: 'list' },
+    ])
+  })
 })

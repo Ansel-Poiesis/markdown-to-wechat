@@ -70,6 +70,37 @@ const readError =
   '本地草稿无法完整读取，已保留原存储且暂停覆盖。请先备份当前原稿，再检查存储权限或恢复草稿数据后刷新。'
 const writeError = '草稿未能写入本地存储，请先复制原稿备份，再检查浏览器存储空间或权限。'
 
+export type DraftLockDegradedReason = null | 'file-protocol' | 'opaque-origin' | 'locks-unavailable'
+
+// Single-tab in-memory FIFO lock used only when offline file:// or an opaque origin
+// prevents navigator.locks from acquiring an origin-scoped Web Lock.
+let localLockTail: Promise<unknown> = Promise.resolve()
+
+function enqueueLocalLock<T>(task: () => T): Promise<T> {
+  const next = localLockTail.then(task)
+  localLockTail = next.then(
+    () => undefined,
+    () => undefined,
+  )
+  return next
+}
+
+function isFileProtocol(): boolean {
+  const protocol =
+    (typeof window !== 'undefined' ? window.location?.protocol : undefined) ??
+    globalThis.location?.protocol
+  return protocol === 'file:'
+}
+
+function isLockSecurityError(error: unknown): boolean {
+  return Boolean(
+    error &&
+      typeof error === 'object' &&
+      'name' in error &&
+      (error as { name?: unknown }).name === 'SecurityError',
+  )
+}
+
 function makeDraft(archive: DraftArchive, content: string, name?: string): Draft {
   const now = nextRevision()
   return {
@@ -101,7 +132,9 @@ export const useDraftStore = defineStore('drafts', () => {
   const drafts = ref<Draft[]>([])
   const loaded = ref(false)
   const persistenceError = ref<string | null>(null)
+  const lockDegradedReason = ref<DraftLockDegradedReason>(null)
   const conflictNotice = ref('')
+  const hasPendingDraftUpdate = ref(false)
   // One binding per editor selection. A queued keystroke keeps its binding even if
   // the UI changes selection. Successive keystrokes follow a fork made by that binding.
   const binding = ref<{ base: Draft | null; unsaved: Draft | null }>({ base: null, unsaved: null })
@@ -119,6 +152,13 @@ export const useDraftStore = defineStore('drafts', () => {
   )
   let readBlocked = false
   let latestEdit = 0
+  let opaqueFailedLocksRef: unknown = null
+  let pendingUpdate: {
+    content: string
+    name?: string
+    timer: ReturnType<typeof setTimeout> | null
+    resolvers: Array<(saved: boolean) => void>
+  } | null = null
 
   function read(): DraftArchive | null {
     if (!readBlocked) {
@@ -134,6 +174,31 @@ export const useDraftStore = defineStore('drafts', () => {
 
   function select(draft: Draft | null) {
     binding.value = { base: draft, unsaved: null }
+  }
+
+  function retryArchiveRead(): boolean {
+    try {
+      const archive = readArchive()
+      readBlocked = false
+      drafts.value = archive.drafts
+      if (!binding.value.base && !binding.value.unsaved) {
+        try {
+          select(readSelection(archive.drafts))
+        } catch {
+          readBlocked = true
+          persistenceError.value = readError
+          return false
+        }
+      }
+      if (persistenceError.value === readError) {
+        persistenceError.value = null
+      }
+      return true
+    } catch {
+      readBlocked = true
+      persistenceError.value = readError
+      return false
+    }
   }
 
   function loadDrafts() {
@@ -153,27 +218,64 @@ export const useDraftStore = defineStore('drafts', () => {
   function onStorage(event: StorageEvent) {
     if (event.key !== null && event.key !== ARCHIVE_KEY && event.key !== TOMBSTONES_KEY) return
     if (event.storageArea && event.storageArea !== localStorage) return
+    if (readBlocked) {
+      retryArchiveRead()
+      return
+    }
     const archive = read()
     if (archive) drafts.value = archive.drafts
     // The editor still displays the revision it actually opened. Only an explicit
     // selection or this editor's own successful save advances its base.
   }
 
-  async function transaction<T>(run: (archive: DraftArchive) => T, failure: T): Promise<T> {
-    loadDrafts()
-    if (readBlocked) return failure
-    if (!globalThis.navigator?.locks) {
-      persistenceError.value =
-        '当前环境缺少跨窗口草稿锁，已暂停写入归档。请复制原稿备份，使用 HTTPS 或桌面版继续保存。'
-      return failure
-    }
+  async function runSerialized<T>(run: (archive: DraftArchive) => T, failure: T): Promise<T> {
     try {
-      return await navigator.locks.request(ARCHIVE_KEY, () => {
+      return await enqueueLocalLock(() => {
         const archive = read()
         if (!archive) return failure
         return run(archive)
       })
     } catch {
+      persistenceError.value = writeError
+      return failure
+    }
+  }
+
+  async function transaction<T>(run: (archive: DraftArchive) => T, failure: T): Promise<T> {
+    loadDrafts()
+    if (readBlocked) return failure
+    const fileProtocol = isFileProtocol()
+    if (fileProtocol) {
+      lockDegradedReason.value = 'file-protocol'
+      return runSerialized(run, failure)
+    }
+    const locks = globalThis.navigator?.locks
+    if (!locks) {
+      lockDegradedReason.value = 'locks-unavailable'
+      persistenceError.value =
+        '当前环境缺少跨窗口草稿锁，已暂停写入归档。请复制原稿备份，使用 HTTPS 或桌面版继续保存。'
+      return failure
+    }
+    if (locks === opaqueFailedLocksRef) {
+      lockDegradedReason.value = 'opaque-origin'
+      return runSerialized(run, failure)
+    }
+    let enteredCallback = false
+    try {
+      const result = await locks.request(ARCHIVE_KEY, () => {
+        enteredCallback = true
+        const archive = read()
+        if (!archive) return failure
+        return run(archive)
+      })
+      lockDegradedReason.value = null
+      return result
+    } catch (error) {
+      if (!enteredCallback && isLockSecurityError(error)) {
+        opaqueFailedLocksRef = locks
+        lockDegradedReason.value = 'opaque-origin'
+        return runSerialized(run, failure)
+      }
       persistenceError.value = writeError
       return failure
     }
@@ -191,7 +293,61 @@ export const useDraftStore = defineStore('drafts', () => {
     return draft
   }
 
-  function createDraft(content = '', name?: string) {
+  function takePendingResolvers(): Array<(saved: boolean) => void> {
+    if (!pendingUpdate) return []
+    const current = pendingUpdate
+    if (current.timer !== null) clearTimeout(current.timer)
+    pendingUpdate = null
+    hasPendingDraftUpdate.value = false
+    return current.resolvers
+  }
+
+  function scheduleUpdateActiveDraft(
+    content: string,
+    delayMs = 350,
+    name?: string,
+  ): Promise<boolean> {
+    if (delayMs <= 0) {
+      const resolvers = takePendingResolvers()
+      return updateActiveDraft(content, name).then((saved) => {
+        for (const resolve of resolvers) resolve(saved)
+        return saved
+      })
+    }
+    return new Promise<boolean>((resolve) => {
+      if (pendingUpdate) {
+        if (pendingUpdate.timer !== null) clearTimeout(pendingUpdate.timer)
+        pendingUpdate.content = content
+        if (name !== undefined) pendingUpdate.name = name
+        pendingUpdate.resolvers.push(resolve)
+      } else {
+        pendingUpdate = {
+          content,
+          name,
+          timer: null,
+          resolvers: [resolve],
+        }
+        hasPendingDraftUpdate.value = true
+      }
+      pendingUpdate.timer = setTimeout(() => {
+        void flushPendingDraftUpdate()
+      }, delayMs)
+    })
+  }
+
+  async function flushPendingDraftUpdate(): Promise<boolean> {
+    if (!pendingUpdate) return !persistenceError.value
+    const current = pendingUpdate
+    if (current.timer !== null) clearTimeout(current.timer)
+    pendingUpdate = null
+    hasPendingDraftUpdate.value = false
+    const saved = await updateActiveDraft(current.content, current.name)
+    for (const resolve of current.resolvers) resolve(saved)
+    return saved
+  }
+
+  async function createDraft(content = '', name?: string) {
+    if (pendingUpdate && !(await flushPendingDraftUpdate())) return null
     return transaction<Draft | null>((archive) => {
       const draft = makeDraft(archive, content, name)
       archive.drafts.unshift(draft)
@@ -205,7 +361,8 @@ export const useDraftStore = defineStore('drafts', () => {
     return createDraft(content, inferDraftName(content))
   }
 
-  function setActiveDraft(id: number | null) {
+  async function setActiveDraft(id: number | null) {
+    if (pendingUpdate && !(await flushPendingDraftUpdate())) return false
     return transaction((archive) => {
       if (binding.value.unsaved) return false
       const target = archive.drafts.find((row) => row.id === id) ?? null
@@ -243,6 +400,7 @@ export const useDraftStore = defineStore('drafts', () => {
   }
 
   async function updateActiveDraft(content: string, name?: string): Promise<boolean> {
+    const supersededResolvers = takePendingResolvers()
     loadDrafts()
     const target = binding.value
     const edit = ++latestEdit
@@ -271,35 +429,59 @@ export const useDraftStore = defineStore('drafts', () => {
         ? applyEdit(prior, content)
         : makeDraft({ drafts: drafts.value, tombstones: [] }, content, name)
     }
+    for (const resolve of supersededResolvers) resolve(saved)
     return saved
   }
 
   function saveDrafts() {
+    if (pendingUpdate) return flushPendingDraftUpdate()
     return updateActiveDraft(activeDraft.value?.content ?? '')
   }
 
-  function updateDraft(id: number, content: string, expected?: Draft) {
+  async function updateDraft(id: number, content: string, expected?: Draft) {
+    let supersededResolvers: Array<(saved: boolean) => void> = []
+    if (pendingUpdate) {
+      if (id === activeDraftId.value) {
+        supersededResolvers = takePendingResolvers()
+      } else if (!(await flushPendingDraftUpdate())) {
+        return null
+      }
+    }
     const base =
       expected ??
       (id === activeDraftId.value ? binding.value.base : drafts.value.find((row) => row.id === id))
-    if (!base) return Promise.resolve(null)
-    return transaction<Draft | null>((archive) => {
+    if (!base) {
+      for (const resolve of supersededResolvers) resolve(false)
+      return null
+    }
+    const result = await transaction<Draft | null>((archive) => {
       const { draft, conflict } = saveEdit(archive, base, content)
       commit(archive, draft.id)
       select(draft)
       if (conflict) announceFork(draft)
       return draft
     }, null)
+    for (const resolve of supersededResolvers) resolve(Boolean(result))
+    return result
   }
 
-  function renameDraft(
-    id: number,
-    name: string,
-    expected = drafts.value.find((row) => row.id === id),
-  ) {
+  async function renameDraft(id: number, name: string, expected?: Draft) {
+    let resolvedExpected = expected
+    if (pendingUpdate) {
+      const expectedWasCurrentBase =
+        resolvedExpected !== undefined &&
+        resolvedExpected.id === activeDraftId.value &&
+        resolvedExpected.updatedAt === binding.value.base?.updatedAt
+      const flushed = await flushPendingDraftUpdate()
+      if (!flushed) return false
+      if (expectedWasCurrentBase && binding.value.base?.id === id) {
+        resolvedExpected = binding.value.base
+      }
+    }
+    resolvedExpected ??= drafts.value.find((row) => row.id === id)
     return transaction((archive) => {
       const current = archive.drafts.find((row) => row.id === id)
-      if (!expected || !current || current.updatedAt !== expected.updatedAt) {
+      if (!resolvedExpected || !current || current.updatedAt !== resolvedExpected.updatedAt) {
         drafts.value = archive.drafts
         persistenceError.value = '另一个窗口已修改或删除这篇草稿，请核对最新版本后重新命名。'
         return false
@@ -314,10 +496,23 @@ export const useDraftStore = defineStore('drafts', () => {
     }, false)
   }
 
-  function deleteDraft(id: number, expected = drafts.value.find((row) => row.id === id)) {
+  async function deleteDraft(id: number, expected?: Draft) {
+    let resolvedExpected = expected
+    if (pendingUpdate) {
+      const expectedWasCurrentBase =
+        resolvedExpected !== undefined &&
+        resolvedExpected.id === activeDraftId.value &&
+        resolvedExpected.updatedAt === binding.value.base?.updatedAt
+      const flushed = await flushPendingDraftUpdate()
+      if (!flushed && id !== activeDraftId.value) return false
+      if (expectedWasCurrentBase && binding.value.base?.id === id) {
+        resolvedExpected = binding.value.base
+      }
+    }
+    resolvedExpected ??= drafts.value.find((row) => row.id === id)
     return transaction((archive) => {
       const current = archive.drafts.find((row) => row.id === id)
-      if (!expected || !current || current.updatedAt !== expected.updatedAt) {
+      if (!resolvedExpected || !current || current.updatedAt !== resolvedExpected.updatedAt) {
         drafts.value = archive.drafts
         persistenceError.value = '另一个窗口已修改或删除这篇草稿，请核对最新版本后重新确认删除。'
         return false
@@ -400,8 +595,11 @@ export const useDraftStore = defineStore('drafts', () => {
     sortedDrafts,
     loaded,
     persistenceError,
+    lockDegradedReason,
     conflictNotice,
+    hasPendingDraftUpdate,
     onStorage,
+    retryArchiveRead,
     loadDrafts,
     saveDrafts,
     createDraft,
@@ -409,6 +607,8 @@ export const useDraftStore = defineStore('drafts', () => {
     initializeWorkspace,
     setActiveDraft,
     updateActiveDraft,
+    scheduleUpdateActiveDraft,
+    flushPendingDraftUpdate,
     updateDraft,
     renameDraft,
     deleteDraft,

@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { effectScope, ref } from 'vue'
+import { describe, expect, it, vi } from 'vitest'
 import { useMarkdownAnalyzer } from './useMarkdownAnalyzer'
 import { useMarkdownWarnings } from './useMarkdownWarnings'
+import { inspectMarkdown } from '@/utils/markdownInspection'
 
 describe('Markdown inspection matches fenced rendering', () => {
   const example = '# 标题\n\n````md\n# 示例标题\n![示例](./missing.png)\n[空链接]()\n```\n````\n\n正文'
@@ -33,5 +35,31 @@ describe('Markdown inspection matches fenced rendering', () => {
   it('does not count image addresses as footnote links', () => {
     expect(useMarkdownWarnings({ value: '![图](https://example.com/image.png)' }).warnings.value)
       .not.toContainEqual(expect.objectContaining({ type: 'externalLink' }))
+  })
+
+  it('shares cached inspectMarkdown results and supports optional debounced evaluation', () => {
+    const sample = '# 共享缓存\n\n第一段文字。\n\n```ts\nconst x = 1\n```'
+    expect(inspectMarkdown(sample)).toBe(inspectMarkdown(sample))
+
+    vi.useFakeTimers()
+    const scope = effectScope()
+    try {
+      const source = ref('# 初始')
+      const analyzer = scope.run(() => useMarkdownAnalyzer(source, { debounceMs: 120 }))!
+      expect(analyzer.stats.value.headings).toBe(1)
+
+      source.value = '# 初始\n\n## 新增小节'
+      expect(analyzer.stats.value.headings).toBe(1)
+
+      vi.advanceTimersByTime(120)
+      expect(analyzer.stats.value.headings).toBe(2)
+
+      source.value = '# 初始\n\n## 新增小节\n\n### 立即刷新'
+      analyzer.flush()
+      expect(analyzer.stats.value.headings).toBe(3)
+    } finally {
+      scope.stop()
+      vi.useRealTimers()
+    }
   })
 })

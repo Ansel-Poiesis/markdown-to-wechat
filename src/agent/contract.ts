@@ -1,6 +1,8 @@
+import { getDesignTheme } from '@/config/designThemes'
+import { usesPhotoGroups } from '@/config/reading'
+import { STYLE_PRESETS } from '@/config/themePresets'
 import { codeThemes } from '@/config/themes'
 import { FONT_FAMILIES } from '@/config/typography'
-import { STYLE_PRESETS } from '@/stores/settings'
 import {
   resolveRenderWechatOptions,
   type ResolvedRenderWechatOptions,
@@ -249,7 +251,28 @@ export function discoverAgentCapabilities() {
     },
     outputs: ['wechat', 'html', 'imagegen-long'],
     profiles: ['wechat', 'generic'],
-    themes: STYLE_PRESETS.map((item) => ({ id: item.key, label: item.label })),
+    themes: STYLE_PRESETS.map((item) => {
+      const { section, quote, table, showToc, tocMinSections } = getDesignTheme(item.key)
+      const options = resolveRenderWechatOptions({ theme: item.key })
+      return {
+        id: item.key,
+        label: item.label,
+        description: item.description,
+        layout: usesPhotoGroups(item.key)
+          ? { section: 'plain', quote: 'indent', photos: [1, 2, 3] }
+          : { section, quote, photos: [1] },
+        table,
+        autoTocAt: showToc ? tocMinSections : null,
+        typography: {
+          font: options.fontFamily,
+          size: options.fontSize,
+          lineHeight: options.lineHeight,
+          margin: options.pageMargin,
+          letterSpacing: item.settings.letterSpacing,
+          paragraphSpacingEm: item.settings.paragraphSpacing,
+        },
+      }
+    }),
     codeThemes: Object.keys(codeThemes),
     fonts: Object.keys(FONT_FAMILIES),
     imagegenStyles,
@@ -275,7 +298,7 @@ export function discoverAgentCapabilities() {
       'needs_review',
     ],
     publication:
-      'not_started; hand off to current yxer validate and dry-run rules, publish requires separate user authorization',
+      'not_started; hand off to downstream publishing workflow validate and dry-run gates; publish requires separate user authorization',
     imagegen:
       'prepare brief only; invoke Codex imagegen in a capable agent session, then attach actual image; never automatic publication',
     exitCodes: {

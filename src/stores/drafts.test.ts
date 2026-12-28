@@ -1,7 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useDraftStore } from '@/stores/drafts'
+import {
+  ARCHIVE_KEY,
+  MAX_TOMBSTONES,
+  TOMBSTONES_KEY,
+  TOMBSTONE_META_KEY,
+  allocateId,
+  readArchive,
+  writeArchive,
+} from '@/stores/draftArchive'
 import { useEditorStore, type WorkspaceBackup } from '@/stores/editor'
+import { filterDrafts, stripEmbeddedDataUrls } from '@/utils/draftSearch'
 
 describe('draft store', () => {
   beforeEach(() => {
@@ -537,5 +547,268 @@ describe('draft store', () => {
     expect(performance.now() - start).toBeLessThan(500)
     expect(draft.content).toBe(source)
     expect(draft.name).toBe('未命名草稿')
+  })
+
+  it('gracefully degrades to an in-memory serial queue on file:// protocol', async () => {
+    vi.stubGlobal('window', { location: { protocol: 'file:' } })
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: vi.fn(() => Promise.reject(new DOMException('Opaque origin', 'SecurityError'))),
+      },
+    })
+    const store = useDraftStore(createPinia())
+    const created = await store.createDraft('# 离线草稿')
+    expect(created).not.toBeNull()
+    expect(store.lockDegradedReason).toBe('file-protocol')
+    expect(store.persistenceError).toBeNull()
+    expect(await store.updateActiveDraft('# 离线草稿已保存')).toBe(true)
+    expect(JSON.parse(localStorage.getItem(ARCHIVE_KEY)!)[0].content).toBe('# 离线草稿已保存')
+  })
+
+  it('degrades to serial queue when navigator.locks.request throws SecurityError on opaque origin', async () => {
+    vi.stubGlobal('window', { location: { protocol: 'https:' } })
+    const locksRequest = vi.fn(() =>
+      Promise.reject(new DOMException('Locks not allowed in opaque origin', 'SecurityError')),
+    )
+    vi.stubGlobal('navigator', { locks: { request: locksRequest } })
+    const store = useDraftStore(createPinia())
+    const [a, b] = await Promise.all([store.createDraft('草稿一'), store.createDraft('草稿二')])
+    expect(a).not.toBeNull()
+    expect(b).not.toBeNull()
+    expect(a?.id).not.toBe(b?.id)
+    expect(store.lockDegradedReason).toBe('opaque-origin')
+    expect(store.persistenceError).toBeNull()
+  })
+
+  it('recovers from readBlocked automatically on valid storage event and via retryArchiveRead', async () => {
+    localStorage.setItem(ARCHIVE_KEY, '{broken')
+    const store = useDraftStore(createPinia())
+    store.loadDrafts()
+    expect(await store.createDraft('阻断中')).toBeNull()
+    expect(store.retryArchiveRead()).toBe(false)
+
+    // External repair followed by storage event unblocks reads & writes.
+    localStorage.setItem(ARCHIVE_KEY, '[]')
+    store.onStorage({ key: ARCHIVE_KEY } as StorageEvent)
+    expect(store.persistenceError).toBeNull()
+    const created = await store.createDraft('# 修复后新建')
+    expect(created?.content).toBe('# 修复后新建')
+
+    // Manual retryArchiveRead recovery path.
+    localStorage.setItem(ARCHIVE_KEY, '{corrupted-again')
+    const second = useDraftStore(createPinia())
+    second.loadDrafts()
+    expect(await second.createDraft('再次阻断')).toBeNull()
+    localStorage.setItem(ARCHIVE_KEY, '[]')
+    expect(second.retryArchiveRead()).toBe(true)
+    expect(second.persistenceError).toBeNull()
+    expect(await second.createDraft('# 手动恢复成功')).not.toBeNull()
+  })
+
+  it('coalesces rapid keystrokes via scheduleUpdateActiveDraft and flushes before draft switches', async () => {
+    vi.useFakeTimers()
+    try {
+      const store = useDraftStore(createPinia())
+      const first = (await store.createDraft('初稿'))!
+      const setItemSpy = vi.spyOn(localStorage, 'setItem')
+      setItemSpy.mockClear()
+
+      const p1 = store.scheduleUpdateActiveDraft('第 1 次击键', 350)
+      const p2 = store.scheduleUpdateActiveDraft('第 2 次击键', 350)
+      const p3 = store.scheduleUpdateActiveDraft('最终内容', 350)
+      expect(store.hasPendingDraftUpdate).toBe(true)
+      expect(setItemSpy).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(350)
+      expect(await Promise.all([p1, p2, p3])).toEqual([true, true, true])
+      expect(store.hasPendingDraftUpdate).toBe(false)
+      expect(setItemSpy.mock.calls.filter(([key]) => key === ARCHIVE_KEY)).toHaveLength(1)
+      expect(JSON.parse(localStorage.getItem(ARCHIVE_KEY)!)[0].content).toBe('最终内容')
+
+      // Pending debounced edit is flushed before creating a new draft.
+      const pending = store.scheduleUpdateActiveDraft('切稿前待落盘', 350)
+      const second = await store.createDraft('新稿')
+      expect(await pending).toBe(true)
+      expect(second).not.toBeNull()
+      const savedRows = JSON.parse(localStorage.getItem(ARCHIVE_KEY)!) as Array<{
+        id: number
+        content: string
+      }>
+      expect(savedRows.find((r) => r.id === first.id)?.content).toBe('切稿前待落盘')
+
+      // Explicit flushPendingDraftUpdate writes immediately.
+      const immediate = store.scheduleUpdateActiveDraft('立即刷盘', 350)
+      expect(await store.flushPendingDraftUpdate()).toBe(true)
+      expect(await immediate).toBe(true)
+      expect(store.activeDraft?.content).toBe('立即刷盘')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('prunes tombstones beyond capacity while preserving max ID metadata and isolated rollback', () => {
+    const tombstones = Array.from({ length: MAX_TOMBSTONES + 45 }, (_, index) => ({
+      id: index + 100,
+      deletedAt: new Date(Date.UTC(2026, 0, 1) + index * 1000).toISOString(),
+    }))
+    // Place an extra-high ID with an older timestamp to ensure max ID is still preserved.
+    tombstones[0] = { id: 9_999_999, deletedAt: '2025-01-01T00:00:00.000Z' }
+    writeArchive({ drafts: [], tombstones }, null, true)
+
+    const persisted = JSON.parse(localStorage.getItem(TOMBSTONES_KEY)!) as Array<{ id: number }>
+    expect(persisted.length).toBeLessThanOrEqual(MAX_TOMBSTONES)
+    expect(JSON.parse(localStorage.getItem(TOMBSTONE_META_KEY)!)).toEqual({ maxId: 9_999_999 })
+
+    vi.spyOn(Date, 'now').mockReturnValue(1_000)
+    try {
+      const archive = readArchive()
+      expect(allocateId(archive)).toBeGreaterThan(9_999_999)
+    } finally {
+      vi.spyOn(Date, 'now').mockRestore()
+    }
+
+    // Rollback continues even if the first undo callback fails.
+    const originalSetItem = localStorage.setItem.bind(localStorage)
+    const originalRemoveItem = localStorage.removeItem.bind(localStorage)
+    localStorage.setItem(TOMBSTONES_KEY, '[]')
+    let activeRollbackFailed = false
+    vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key === ARCHIVE_KEY) throw new Error('archive quota')
+      originalSetItem(key, value)
+    })
+    vi.spyOn(localStorage, 'removeItem').mockImplementation((key) => {
+      if (key === 'wechat-md-active-draft-id' && !activeRollbackFailed) {
+        activeRollbackFailed = true
+        throw new Error('rollback step 1 failed')
+      }
+      originalRemoveItem(key)
+    })
+    expect(() =>
+      writeArchive(
+        { drafts: [], tombstones: [{ id: 42, deletedAt: '2026-07-01T00:00:00.000Z' }] },
+        42,
+        true,
+      ),
+    ).toThrow('archive quota')
+    // Even though active-key undo threw, tombstones undo still ran and restored '[]'.
+    expect(localStorage.getItem(TOMBSTONES_KEY)).toBe('[]')
+  })
+
+  it('strips uppercase DATA:IMAGE/ URLs appearing in the middle of Chinese prose during search', () => {
+    const content =
+      '这是一段很长的中文开场白没有任何大写字母直到中间插入图片![示例](DATA:IMAGE/PNG;BASE64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB) 结尾关键词'
+    const stripped = stripEmbeddedDataUrls(content)
+    expect(stripped).not.toContain('iVBORw0KGgo')
+    expect(stripped).toContain('结尾关键词')
+    const draft = {
+      id: 1,
+      name: '中文草稿',
+      content,
+      createdAt: '2026-07-01T00:00:00.000Z',
+      updatedAt: '2026-07-01T00:00:00.000Z',
+    }
+    expect(filterDrafts([draft], 'iVBORw0KGgo')).toHaveLength(0)
+    expect(filterDrafts([draft], '结尾关键词')).toHaveLength(1)
+  })
+
+  it('aligns backup baseUpdatedAt after debounced archive commit so remote edits and deletes never fork or resurrect', async () => {
+    vi.useFakeTimers()
+    const sessionData = new Map<string, string>()
+    const sessionSetItem = vi.fn((key: string, value: string) => {
+      sessionData.set(key, value)
+    })
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => sessionData.get(key) ?? null,
+      setItem: sessionSetItem,
+      removeItem: (key: string) => sessionData.delete(key),
+    })
+    try {
+      const pinia = createPinia()
+      setActivePinia(pinia)
+      const drafts = useDraftStore(pinia)
+      const editor = useEditorStore(pinia)
+      await drafts.initializeWorkspace('', '# 初始标题\n\n初始正文')
+      editor.setContent('# 初始标题\n\n初始正文')
+
+      const localSetSpy = vi.spyOn(localStorage, 'setItem')
+      localSetSpy.mockClear()
+      sessionSetItem.mockClear()
+
+      const pending: Array<Promise<boolean>> = []
+      for (let i = 1; i <= 20; i += 1) {
+        const nextContent = `# 初始标题\n\n连续输入 ${i}`
+        editor.setContent(nextContent, { deferSave: true, delayMs: 400 })
+        pending.push(
+          drafts.scheduleUpdateActiveDraft(nextContent).then((saved) => {
+            if (saved && editor.content === nextContent && drafts.activeDraft?.content === nextContent) {
+              editor.saveDraft()
+            }
+            return saved
+          }),
+        )
+      }
+
+      expect(localSetSpy).not.toHaveBeenCalled()
+      expect(sessionSetItem).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(500)
+      expect(await Promise.all(pending)).toEqual(Array(20).fill(true))
+
+      expect(localSetSpy.mock.calls.filter(([key]) => key === ARCHIVE_KEY)).toHaveLength(1)
+      expect(
+        localSetSpy.mock.calls.filter(([key]) => key === 'wechat-md-workspace-backup'),
+      ).toHaveLength(1)
+      expect(
+        sessionSetItem.mock.calls.filter(([key]) => key === 'wechat-md-workspace-backup'),
+      ).toHaveLength(1)
+
+      const savedDraft = JSON.parse(localStorage.getItem(ARCHIVE_KEY)!)[0] as {
+        id: number
+        name: string
+        content: string
+        updatedAt: string
+      }
+      const backup = JSON.parse(sessionData.get('wechat-md-workspace-backup')!) as WorkspaceBackup
+      expect(backup.baseUpdatedAt).toBe(backup.updatedAt)
+      expect(backup.baseUpdatedAt).toBe(savedDraft.updatedAt)
+
+      // Tab 2 updates the draft; Tab 1 reloads without creating a conflict fork.
+      const remoteUpdatedAt = new Date(Date.parse(savedDraft.updatedAt) + 5000).toISOString()
+      localStorage.setItem(
+        ARCHIVE_KEY,
+        JSON.stringify([{ ...savedDraft, content: '# 初始标题\n\n远端定稿', updatedAt: remoteUpdatedAt }]),
+      )
+      const tab1AfterEdit = createPinia()
+      setActivePinia(tab1AfterEdit)
+      const editorAfterEdit = useEditorStore(tab1AfterEdit)
+      const draftsAfterEdit = useDraftStore(tab1AfterEdit)
+      expect(
+        await draftsAfterEdit.initializeWorkspace(
+          editorAfterEdit.content,
+          '# 欢迎稿',
+          editorAfterEdit.recovery,
+        ),
+      ).toBe('# 初始标题\n\n远端定稿')
+      expect(draftsAfterEdit.drafts.some((d) => d.name.startsWith('冲突副本：'))).toBe(false)
+
+      // Tab 2 deletes the draft with a tombstone; Tab 1 reloads without zombie resurrection.
+      const deletedAt = new Date(Date.parse(savedDraft.updatedAt) + 10_000).toISOString()
+      localStorage.setItem(ARCHIVE_KEY, '[]')
+      localStorage.setItem(TOMBSTONES_KEY, JSON.stringify([{ id: savedDraft.id, deletedAt }]))
+      const tab1AfterDelete = createPinia()
+      setActivePinia(tab1AfterDelete)
+      const editorAfterDelete = useEditorStore(tab1AfterDelete)
+      const draftsAfterDelete = useDraftStore(tab1AfterDelete)
+      expect(
+        await draftsAfterDelete.initializeWorkspace(
+          editorAfterDelete.content,
+          '# 欢迎稿',
+          editorAfterDelete.recovery,
+        ),
+      ).toBe('')
+      expect(draftsAfterDelete.drafts).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

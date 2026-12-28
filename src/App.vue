@@ -8,7 +8,7 @@ import { useDraftStore } from '@/stores/drafts'
 import { useSettingsStore } from '@/stores/settings'
 import { renderAgentArticle } from '@/agent/render'
 import type { AgentRenderRequest } from '@/agent/contract'
-import { renderMarkdown } from '@/utils/markdownRenderer'
+import * as markdownRenderer from '@/utils/markdownRenderer'
 import { validateWechatHtml } from '@/utils/wechatHtml'
 import { usePreviewContent } from '@/composables/usePreviewContent'
 import { useMarkdownAnalyzer } from '@/composables/useMarkdownAnalyzer'
@@ -16,7 +16,14 @@ import { useMarkdownWarnings } from '@/composables/useMarkdownWarnings'
 import { useClipboard } from '@/composables/useClipboard'
 import { useExport } from '@/composables/useExport'
 import { useBreakpoint } from '@/composables/useBreakpoint'
+import { useModalFocus } from '@/composables/useModalFocus'
 import { welcomeMarkdown } from '@/config/templates'
+import type {
+  CodeTheme,
+  FigureLocateTarget,
+  MarkdownRenderWithMapResult,
+  ThemeBase,
+} from '@/types'
 import packageInfo from '../package.json'
 import AppHeader from '@/components/AppHeader.vue'
 import PreviewPane from '@/components/PreviewPane.vue'
@@ -42,15 +49,35 @@ const PreflightModal = defineAsyncComponent(() => import('@/components/modals/Pr
 const FeedbackModal = defineAsyncComponent(() => import('@/components/modals/FeedbackModal.vue'))
 const AgentControlPanel = defineAsyncComponent(() => import('@/components/AgentControlPanel.vue'))
 
+type RenderWithMapFn = (
+  markdown: string,
+  theme: ThemeBase,
+  codeTheme: CodeTheme,
+) => MarkdownRenderWithMapResult
+
 const editorStore = useEditorStore()
 const themeStore = useThemeStore()
 const ui = useUiStore()
 const draftStore = useDraftStore()
 const settingsStore = useSettingsStore()
 const agentControlOpen = ref(false)
-const { isMobile } = useBreakpoint()
+const settingsDrawerOpen = ref(false)
+const settingsDrawerRef = ref<HTMLElement>()
+const { isMobile, isCompactDesktop } = useBreakpoint()
 const { copyRenderedHtml } = useClipboard()
-const { exportHtml } = useExport()
+const exportApi = useExport()
+
+useModalFocus(
+  () => isCompactDesktop.value && settingsDrawerOpen.value,
+  settingsDrawerRef,
+  () => {
+    settingsDrawerOpen.value = false
+  },
+)
+
+watch(isCompactDesktop, (compact) => {
+  if (!compact) settingsDrawerOpen.value = false
+})
 
 watch(
   () => ui.colorMode,
@@ -70,7 +97,7 @@ let pendingDraftWrites = 0
 const content = computed({
   get: () => editorStore.content,
   set: (v) => {
-    if (!editorStore.switching) editorStore.setContent(v)
+    if (!editorStore.switching) editorStore.setContent(v, { deferSave: true, delayMs: 400 })
   },
 })
 
@@ -79,10 +106,120 @@ function recordDraftSave(saved: boolean) {
   draftSaveRevision.value += 1
 }
 
+function isBackupAlignedWithActiveDraft(): boolean {
+  const recovery = editorStore.recovery
+  const baseUpdatedAt = draftStore.activeBaseUpdatedAt
+  return Boolean(
+    recovery &&
+      baseUpdatedAt &&
+      recovery.draftId === draftStore.activeDraftId &&
+      recovery.content === editorStore.content &&
+      recovery.baseUpdatedAt === baseUpdatedAt &&
+      recovery.updatedAt === baseUpdatedAt &&
+      !editorStore.persistenceError,
+  )
+}
+
+function syncAlignedBackup() {
+  const current = editorStore.content
+  if (
+    !draftStore.persistenceError &&
+    draftStore.activeDraft?.content === current &&
+    !isBackupAlignedWithActiveDraft()
+  ) {
+    editorStore.saveDraft()
+  }
+}
+
+async function flushPendingPersistenceAsync() {
+  const saved = await draftStore.flushPendingDraftUpdate()
+  if (saved) {
+    syncAlignedBackup()
+  }
+  editorStore.flushDraft()
+}
+
+function flushPendingPersistenceBeforeUnload() {
+  const pendingArchive = draftStore.flushPendingDraftUpdate()
+  editorStore.flushDraft()
+  void pendingArchive.then((saved) => {
+    if (saved) syncAlignedBackup()
+  })
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState === 'hidden') {
+    void flushPendingPersistenceAsync()
+  }
+}
+
 function warnBeforeUnsavedExit(event: BeforeUnloadEvent) {
-  if (!pendingDraftWrites && !draftStore.persistenceError && !editorStore.persistenceError) return
+  flushPendingPersistenceBeforeUnload()
+  if (
+    !pendingDraftWrites &&
+    !draftStore.hasPendingDraftUpdate &&
+    !draftStore.persistenceError &&
+    !editorStore.persistenceError
+  ) {
+    return
+  }
   event.preventDefault()
   event.returnValue = ''
+}
+
+const dismissedDegradedReason = ref<string | null>(null)
+const isArchiveReadBlocked = computed(() => {
+  const maybeFlag = (draftStore as { readBlocked?: boolean }).readBlocked
+  if (typeof maybeFlag === 'boolean') return maybeFlag
+  return Boolean(draftStore.persistenceError?.includes('本地草稿无法完整读取'))
+})
+
+const storageNotice = computed(() => {
+  if (isArchiveReadBlocked.value) {
+    return {
+      tone: 'warn' as const,
+      role: 'alert' as const,
+      message: '本地草稿暂时无法完整读取，已保留原数据并暂停覆盖。修复存储权限或数据后可尝试重新读取。',
+      canRetry: true,
+      dismissible: false,
+    }
+  }
+  const reason = draftStore.lockDegradedReason
+  if (!reason) return null
+  if (reason === 'locks-unavailable') {
+    return {
+      tone: 'warn' as const,
+      role: 'alert' as const,
+      message: '当前环境缺少跨窗口草稿锁，归档写入已暂停，请先复制或导出原稿备份。',
+      canRetry: false,
+      dismissible: false,
+    }
+  }
+  if (dismissedDegradedReason.value === reason) return null
+  return {
+    tone: 'info' as const,
+    role: 'status' as const,
+    message:
+      reason === 'file-protocol'
+        ? '当前为离线单页模式，已切换单页顺序保存，请避免多标签页同时编辑同一草稿。'
+        : '当前页面处于隔离源环境，已切换单页顺序保存，请避免多窗口同时编辑同一草稿。',
+    canRetry: false,
+    dismissible: true,
+  }
+})
+
+function handleRetryArchiveRead() {
+  const recovered = draftStore.retryArchiveRead()
+  if (recovered) {
+    recordDraftSave(!draftStore.persistenceError)
+    ui.showToast('已恢复本地草稿读取', 'success')
+  } else {
+    ui.showToast('仍无法完整读取本地草稿，请检查或修复浏览器存储后再试。', 'error')
+  }
+}
+
+function dismissStorageNotice() {
+  dismissedDegradedReason.value = draftStore.lockDegradedReason
 }
 
 function handleGlobalKeydown(event: KeyboardEvent) {
@@ -115,12 +252,14 @@ onMounted(() => {
     recordDraftSave(!draftStore.persistenceError)
   })
   document.addEventListener('keydown', handleGlobalKeydown)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
   window.addEventListener('storage', draftStore.onStorage)
   window.addEventListener('beforeunload', warnBeforeUnsavedExit)
 })
 
 onUnmounted(() => {
   document.removeEventListener('keydown', handleGlobalKeydown)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
   window.removeEventListener('storage', draftStore.onStorage)
   window.removeEventListener('beforeunload', warnBeforeUnsavedExit)
 })
@@ -144,31 +283,67 @@ watch(
 const { stats } = useMarkdownAnalyzer(content)
 const { warnings: markdownWarnings } = useMarkdownWarnings(content)
 const scrollRatio = ref<number>()
-const figureTarget = ref<{ index: number; alt: string; altOccurrence?: number }>()
-function locateImage(index: number, alt: string, altOccurrence?: number) {
+const visibleLine = ref<number>()
+const locateLineRequest = ref<{ line: number; seq: number }>()
+let locateLineSeq = 0
+const figureTarget = ref<FigureLocateTarget>()
+
+function locateImage(target: FigureLocateTarget) {
   flushPreview()
-  figureTarget.value = { index, alt, altOccurrence }
+  figureTarget.value = target
 }
-watch(() => draftStore.activeDraftId, () => { figureTarget.value = undefined })
+
+function handleLocateLine(line: number) {
+  locateLineRequest.value = { line, seq: ++locateLineSeq }
+}
+
+watch(
+  () => draftStore.activeDraftId,
+  () => {
+    figureTarget.value = undefined
+  },
+)
+
+function renderPreviewDocument(
+  markdownText: string,
+  theme: ThemeBase,
+  codeTheme: CodeTheme,
+): MarkdownRenderWithMapResult {
+  const withMap = (markdownRenderer as { renderMarkdownWithMap?: RenderWithMapFn })
+    .renderMarkdownWithMap
+  if (typeof withMap === 'function') {
+    return withMap(markdownText, theme, codeTheme)
+  }
+  return {
+    html: markdownRenderer.renderMarkdown(markdownText, theme, codeTheme),
+    anchors: [],
+  }
+}
 
 const { previewContent, flushPreview } = usePreviewContent(content, () => draftStore.activeDraftId)
 const renderResult = computed(() => {
   try {
-    const html = renderMarkdown(previewContent.value, themeStore.themeBase, themeStore.currentCodeTheme)
-    const { safeHtml, issues } = validateWechatHtml(html)
+    const rendered = renderPreviewDocument(
+      previewContent.value,
+      themeStore.themeBase,
+      themeStore.currentCodeTheme,
+    )
+    const { safeHtml, issues } = validateWechatHtml(rendered.html)
     return {
       html: safeHtml,
+      anchors: safeHtml === null ? [] : rendered.anchors,
       issues,
       error: safeHtml === null ? 'HTML 安全检查未通过。请检查预检提示，修改原稿或排版设置。' : '',
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : '渲染未能完成，请缩短原稿后重试。'
-    return { html: null, issues: [], error: `预览已暂停：${message} 原稿已保留。` }
+    return { html: null, anchors: [], issues: [], error: `预览已暂停：${message} 原稿已保留。` }
   }
 })
 const renderedHtml = computed(() => renderResult.value.html)
+const renderedAnchors = computed(() => renderResult.value.anchors)
 const renderError = computed(() => renderResult.value.error)
-const actionError = computed(() => previewContent.value === content.value ? renderError.value : '')
+const actionError = computed(() => (previewContent.value === content.value ? renderError.value : ''))
 const warnings = computed(() => [
   ...markdownWarnings.value,
   ...renderResult.value.issues,
@@ -219,10 +394,29 @@ function handleExport() {
     return
   }
   try {
-    exportHtml(html)
+    const draftName = draftStore.activeDraft?.name
+    if (draftName) {
+      exportApi.exportHtml(html, draftName)
+    } else {
+      exportApi.exportHtml(html)
+    }
     ui.showToast('已发起 HTML 下载')
   } catch {
     ui.showToast('HTML 导出失败，请重试或检查浏览器下载权限。', 'error')
+  }
+}
+
+function handleExportMarkdown() {
+  try {
+    const draftName = draftStore.activeDraft?.name
+    if (draftName) {
+      exportApi.exportMarkdown(content.value, draftName)
+    } else {
+      exportApi.exportMarkdown(content.value)
+    }
+    ui.showToast('已发起 Markdown 原稿下载')
+  } catch {
+    ui.showToast('Markdown 导出失败，请重试或检查浏览器下载权限。', 'error')
   }
 }
 
@@ -270,13 +464,15 @@ async function loadAgentDraft(request: AgentRenderRequest) {
 
 watch(
   () => content.value,
-  async (v) => {
+  async (val) => {
     if (editorStore.switching) return
     pendingDraftWrites++
     try {
-      const saved = await draftStore.updateActiveDraft(v)
-      if (saved && editorStore.content === v && draftStore.activeDraft?.content === v) {
-        editorStore.saveDraft()
+      const saved = await draftStore.scheduleUpdateActiveDraft(val)
+      if (saved && editorStore.content === val && draftStore.activeDraft?.content === val) {
+        syncAlignedBackup()
+      } else if (!saved && editorStore.content === val) {
+        editorStore.flushDraft()
       }
       recordDraftSave(saved)
     } finally {
@@ -289,74 +485,204 @@ watch(
 
 <template>
   <AppHeader
-    @copy-html="handleCopy()"
     :stats="stats"
     :render-error="actionError"
     :agent-control-open="agentControlOpen"
+    :show-settings-toggle="isCompactDesktop"
+    :settings-open="settingsDrawerOpen"
+    @copy-html="handleCopy()"
     @export-html="handleExport"
+    @export-markdown="handleExportMarkdown"
     @feedback="ui.openModal('feedback')"
     @agent-control="agentControlOpen = true"
+    @toggle-settings="settingsDrawerOpen = !settingsDrawerOpen"
   />
 
-  <!-- Desktop layout: Editor | Settings | Preview -->
+  <!-- Desktop & Compact Desktop layout -->
   <template v-if="!isMobile">
-    <main
-      :inert="editorStore.switching"
-      class="desktop-workspace mx-auto w-full px-4 min-h-0"
-      style="height: calc(100dvh - 64px)"
-    >
-      <EditorPane
-        v-model="content"
-        :save-revision="draftSaveRevision"
-        :save-failed="draftSaveFailed"
-        class="min-h-0 min-w-0"
-        @load-sample="loadSample"
-        @locate-image="locateImage"
-        @scroll="(r: number) => (scrollRatio = r)"
-      />
-      <SettingsPanel :stats="stats" :warnings="warnings" class="min-h-0 min-w-0" />
-      <PreviewPane
-        :html="renderedHtml"
-        :error="renderError"
-        :figure-target="figureTarget"
-        :scroll-ratio="scrollRatio"
-        class="min-h-0 min-w-0"
-      />
-    </main>
-  </template>
+    <div class="workspace-shell">
+      <div v-if="storageNotice" class="workspace-status-wrap">
+        <div
+          class="workspace-status-bar"
+          :class="
+            storageNotice.tone === 'warn'
+              ? 'workspace-status-bar--warn'
+              : 'workspace-status-bar--info'
+          "
+          :role="storageNotice.role"
+        >
+          <div class="workspace-status-bar__copy">
+            <AppIcon
+              :name="storageNotice.tone === 'warn' ? 'alertCircle' : 'info'"
+              :size="15"
+              class="workspace-status-bar__icon"
+              aria-hidden="true"
+            />
+            <span>{{ storageNotice.message }}</span>
+          </div>
+          <div
+            v-if="storageNotice.canRetry || storageNotice.dismissible"
+            class="workspace-status-bar__actions"
+          >
+            <button
+              v-if="storageNotice.canRetry"
+              type="button"
+              class="workspace-status-bar__btn"
+              @click="handleRetryArchiveRead"
+            >
+              重试读取
+            </button>
+            <button
+              v-if="storageNotice.dismissible"
+              type="button"
+              class="workspace-status-bar__btn"
+              @click="dismissStorageNotice"
+            >
+              知道了
+            </button>
+          </div>
+        </div>
+      </div>
 
-  <!-- Mobile layout -->
-  <template v-else>
-    <main
-      :inert="editorStore.switching"
-      class="flex flex-col min-h-0 w-full max-w-[100vw] overflow-hidden"
-      style="height: calc(100dvh - 64px - 56px - env(safe-area-inset-bottom, 0px))"
-    >
-      <div v-show="mobileTab === 'editor'" class="flex-1 min-h-0 w-full min-w-0">
+      <main
+        :inert="editorStore.switching"
+        class="desktop-workspace flex-1 mx-auto w-full px-4 min-h-0"
+        :class="{ 'desktop-workspace--compact': isCompactDesktop }"
+      >
         <EditorPane
           v-model="content"
           :save-revision="draftSaveRevision"
           :save-failed="draftSaveFailed"
-          class="h-full min-h-0 w-full min-w-0"
+          :locate-line="locateLineRequest"
+          class="min-h-0 min-w-0"
           @load-sample="loadSample"
           @locate-image="locateImage"
+          @scroll="(r: number) => (scrollRatio = r)"
+          @visible-line="(line: number) => (visibleLine = line)"
         />
-      </div>
-      <PreviewPane
-        v-show="mobileTab === 'preview'"
-        :html="renderedHtml"
-        :error="renderError"
-        :figure-target="mobileTab === 'preview' ? figureTarget : undefined"
-        :scroll-ratio="1"
-        class="flex-1 min-h-0 w-full min-w-0"
-      />
+        <SettingsPanel v-if="!isCompactDesktop" class="min-h-0 min-w-0" />
+        <PreviewPane
+          :html="renderedHtml"
+          :error="renderError"
+          :anchors="renderedAnchors"
+          :figure-target="figureTarget"
+          :scroll-ratio="scrollRatio"
+          :visible-line="visibleLine"
+          class="min-h-0 min-w-0"
+          @locate-line="handleLocateLine"
+        />
+      </main>
+    </div>
+
+    <!-- Slide-out Settings Drawer for compact desktop (768px–1179px) -->
+    <Teleport to="body">
       <div
-        v-show="mobileTab === 'inspector'"
-        class="flex-1 min-h-0 w-full min-w-0 overflow-y-auto p-3"
+        v-if="isCompactDesktop && settingsDrawerOpen"
+        class="settings-drawer-backdrop"
+        @click.self="settingsDrawerOpen = false"
       >
-        <SettingsPanel :stats="stats" :warnings="warnings" class="!w-full" />
+        <div
+          ref="settingsDrawerRef"
+          class="settings-drawer-shell"
+          role="dialog"
+          aria-modal="true"
+          aria-label="排版设置"
+          tabindex="-1"
+        >
+          <SettingsPanel class="h-full w-full">
+            <template #header-actions>
+              <button
+                type="button"
+                class="neu-icon-button"
+                aria-label="关闭排版设置"
+                @click="settingsDrawerOpen = false"
+              >
+                <AppIcon name="x" :size="16" />
+              </button>
+            </template>
+          </SettingsPanel>
+        </div>
       </div>
-    </main>
+    </Teleport>
+  </template>
+
+  <!-- Mobile layout (< 768px) -->
+  <template v-else>
+    <div class="workspace-shell workspace-shell--mobile">
+      <div v-if="storageNotice" class="workspace-status-wrap workspace-status-wrap--mobile">
+        <div
+          class="workspace-status-bar"
+          :class="
+            storageNotice.tone === 'warn'
+              ? 'workspace-status-bar--warn'
+              : 'workspace-status-bar--info'
+          "
+          :role="storageNotice.role"
+        >
+          <div class="workspace-status-bar__copy">
+            <AppIcon
+              :name="storageNotice.tone === 'warn' ? 'alertCircle' : 'info'"
+              :size="15"
+              class="workspace-status-bar__icon"
+              aria-hidden="true"
+            />
+            <span>{{ storageNotice.message }}</span>
+          </div>
+          <div
+            v-if="storageNotice.canRetry || storageNotice.dismissible"
+            class="workspace-status-bar__actions"
+          >
+            <button
+              v-if="storageNotice.canRetry"
+              type="button"
+              class="workspace-status-bar__btn"
+              @click="handleRetryArchiveRead"
+            >
+              重试读取
+            </button>
+            <button
+              v-if="storageNotice.dismissible"
+              type="button"
+              class="workspace-status-bar__btn"
+              @click="dismissStorageNotice"
+            >
+              知道了
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <main
+        :inert="editorStore.switching"
+        class="flex-1 flex flex-col min-h-0 w-full max-w-[100vw] overflow-hidden"
+      >
+        <div v-show="mobileTab === 'editor'" class="flex-1 min-h-0 w-full min-w-0">
+          <EditorPane
+            v-model="content"
+            :save-revision="draftSaveRevision"
+            :save-failed="draftSaveFailed"
+            :locate-line="locateLineRequest"
+            class="h-full min-h-0 w-full min-w-0"
+            @load-sample="loadSample"
+            @locate-image="locateImage"
+          />
+        </div>
+        <PreviewPane
+          v-show="mobileTab === 'preview'"
+          :html="renderedHtml"
+          :error="renderError"
+          :anchors="renderedAnchors"
+          :figure-target="mobileTab === 'preview' ? figureTarget : undefined"
+          class="flex-1 min-h-0 w-full min-w-0"
+        />
+        <div
+          v-show="mobileTab === 'inspector'"
+          class="mobile-inspector-scroll flex-1 min-h-0 w-full min-w-0 overflow-y-auto p-3"
+        >
+          <SettingsPanel class="!w-full" />
+        </div>
+      </main>
+    </div>
 
     <!-- Mobile tab bar -->
     <nav class="mobile-nav" aria-label="工作区切换">
@@ -373,7 +699,7 @@ watch(
           :name="tab === 'editor' ? 'pencil' : tab === 'preview' ? 'eye' : 'settings'"
           :size="18"
         />
-        <span class="text-[11px] font-medium leading-none">{{
+        <span class="text-[13px] font-medium leading-none">{{
           tab === 'editor' ? '编辑' : tab === 'preview' ? '预览' : '设置'
         }}</span>
       </button>
@@ -392,7 +718,7 @@ watch(
       <div
         v-for="toast in ui.toasts"
         :key="toast.id"
-        class="px-5 py-3 rounded-md bg-surface shadow-xl text-sm font-medium max-w-[360px] leading-relaxed"
+        class="px-5 py-3 rounded-md border border-border bg-surface shadow-xl text-sm font-medium max-w-[360px] leading-relaxed"
         :class="{
           'text-success': toast.type === 'success',
           'text-danger': toast.type === 'error',
@@ -427,6 +753,101 @@ watch(
 </template>
 
 <style scoped>
+.workspace-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: calc(100dvh - 64px);
+  min-height: 0;
+}
+
+.workspace-shell--mobile {
+  max-width: 100vw;
+  height: calc(100dvh - 64px - 58px - env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+}
+
+.workspace-status-wrap {
+  width: 100%;
+  max-width: min(1760px, 100vw);
+  margin: 0 auto;
+  padding: 10px 16px 0;
+  flex-shrink: 0;
+}
+
+.workspace-status-wrap--mobile {
+  padding: 8px 10px 0;
+}
+
+.workspace-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.workspace-status-bar--info {
+  background: var(--color-info-bg);
+  border-color: color-mix(in srgb, var(--color-info) 42%, transparent);
+}
+
+.workspace-status-bar--warn {
+  background: var(--color-warning-bg);
+  border-color: color-mix(in srgb, var(--color-warning) 48%, transparent);
+}
+
+.workspace-status-bar__copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.workspace-status-bar__icon {
+  flex-shrink: 0;
+}
+
+.workspace-status-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.workspace-status-bar__btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.workspace-status-bar__btn:hover {
+  background: var(--color-surface-hover);
+}
+
+@media (max-width: 767px) {
+  .workspace-status-bar__btn {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+}
+
 .desktop-workspace {
   max-width: min(1760px, 100vw);
   display: grid;
@@ -451,10 +872,28 @@ watch(
   }
 }
 
-@media (max-width: 1060px) {
-  .desktop-workspace {
-    grid-template-columns: minmax(280px, 1.05fr) minmax(272px, 0.95fr) minmax(340px, 0.9fr);
-  }
+.desktop-workspace--compact {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+}
+
+.settings-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px;
+  background: var(--color-overlay);
+  backdrop-filter: blur(4px);
+}
+
+.settings-drawer-shell {
+  width: min(380px, calc(100vw - 24px));
+  height: 100%;
+  display: flex;
+  min-height: 0;
 }
 
 .mobile-nav {
@@ -463,7 +902,7 @@ watch(
   z-index: 50;
   width: 100%;
   max-width: 100vw;
-  height: calc(56px + env(safe-area-inset-bottom, 0px));
+  height: calc(58px + env(safe-area-inset-bottom, 0px));
   display: flex;
   align-items: stretch;
   overflow: hidden;
@@ -483,11 +922,11 @@ watch(
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  color: var(--color-text-tertiary);
+  gap: 3px;
+  color: var(--color-text-secondary);
   transition:
-    color 0.16s ease,
-    background 0.16s ease;
+    color 0.15s ease,
+    background-color 0.15s ease;
 }
 
 .mobile-nav__button::before {

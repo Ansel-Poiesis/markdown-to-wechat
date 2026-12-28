@@ -1,16 +1,29 @@
 import { fileURLToPath, URL } from 'node:url'
 import { relative, resolve, sep } from 'node:path'
 
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url))
 const artifactDirectories = new Set(['audit', 'browser-smoke', 'design', 'docs'])
 
+function devCspPlugin(): Plugin {
+  return {
+    name: 'dev-hmr-csp',
+    apply: 'serve',
+    transformIndexHtml(html) {
+      return html.replace(
+        "connect-src 'self'",
+        "connect-src 'self' ws://localhost:* ws://127.0.0.1:* ws://[::1]:*",
+      )
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [vue(), tailwindcss()],
+  plugins: [vue(), tailwindcss(), devCspPlugin()],
   base: './',
   server: {
     watch: {

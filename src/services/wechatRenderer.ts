@@ -1,8 +1,9 @@
 import { usesPhotoGroups } from '@/config/reading'
+import { STYLE_PRESETS } from '@/config/themePresets'
 import { codeThemes, MAGAZINE_DEFAULTS, themes } from '@/config/themes'
 import { FONT_FAMILIES } from '@/config/typography'
-import { STYLE_PRESETS } from '@/stores/settings'
 import type {
+  BlockLineAnchor,
   CodeTheme,
   DesignThemeKey,
   EndMarkMode,
@@ -11,7 +12,7 @@ import type {
   TocMode,
   WarningItem,
 } from '@/types'
-import { escapeHtml, renderMarkdown } from '@/utils/markdownRenderer'
+import { escapeHtml, renderMarkdownWithMap } from '@/utils/markdownRenderer'
 import { validateWechatHtml } from '@/utils/wechatHtml'
 
 export interface RenderWechatOptions {
@@ -51,6 +52,7 @@ export interface RenderWechatResult {
   valid: boolean
   issues: WarningItem[]
   options: ResolvedRenderWechatOptions
+  anchors: BlockLineAnchor[]
 }
 
 export const DEFAULT_RENDER_WECHAT_OPTIONS: ResolvedRenderWechatOptions = {
@@ -74,7 +76,7 @@ export function renderWechatMarkdown(
   options: RenderWechatOptions = {},
 ): RenderWechatResult {
   const resolved = resolveRenderWechatOptions(options)
-  const html = renderMarkdown(
+  const { html, anchors } = renderMarkdownWithMap(
     markdown,
     createRenderTheme(resolved),
     codeThemes[resolved.codeTheme] as CodeTheme,
@@ -89,6 +91,7 @@ export function renderWechatMarkdown(
     valid: validation.valid,
     issues: validation.issues,
     options: resolved,
+    anchors: validation.safeHtml ? anchors : [],
   }
 }
 

@@ -48,6 +48,7 @@ export const useEditorStore = defineStore('editor', () => {
   const drafts = useDraftStore()
   let readFailed = false
   let tabStorage: Storage | undefined
+  let saveTimer: ReturnType<typeof setTimeout> | null = null
 
   try {
     tabStorage = typeof sessionStorage !== 'undefined' ? sessionStorage : undefined
@@ -71,9 +72,13 @@ export const useEditorStore = defineStore('editor', () => {
     saveState.value = '保存失败'
   }
 
-  const setContent = (value: string) => {
+  const setContent = (value: string, options?: { deferSave?: boolean; delayMs?: number }) => {
     content.value = value
-    saveDraft()
+    if (options?.deferSave) {
+      scheduleSaveDraft(options.delayMs)
+    } else {
+      saveDraft()
+    }
   }
 
   async function withDraftSwitch(action: () => Promise<void>): Promise<void> {
@@ -87,7 +92,7 @@ export const useEditorStore = defineStore('editor', () => {
   }
 
   async function saveBeforeSwitch(): Promise<boolean> {
-    if (persistenceError.value && !saveDraft()) return false
+    if ((saveTimer !== null || persistenceError.value) && !flushDraft()) return false
     return drafts.updateActiveDraft(content.value)
   }
 
@@ -99,7 +104,46 @@ export const useEditorStore = defineStore('editor', () => {
     saveState.value = persistenceError.value ? '保存失败' : '已自动保存'
   }
 
+  function scheduleSaveDraft(delayMs = 250): void {
+    if (readFailed) return
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    if (delayMs <= 0) {
+      saveDraft()
+      return
+    }
+    markSaving()
+    saveTimer = setTimeout(() => {
+      saveTimer = null
+      saveDraft()
+    }, delayMs)
+  }
+
+  function flushDraft(): boolean {
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+      return saveDraft()
+    }
+    if (readFailed) return false
+    if (
+      persistenceError.value ||
+      recovery.value === null ||
+      recovery.value.content !== content.value ||
+      recovery.value.draftId !== drafts.activeDraftId
+    ) {
+      return saveDraft()
+    }
+    return true
+  }
+
   function saveDraft(): boolean {
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
     // Never overwrite an unreadable backup with an empty initial workspace.
     if (readFailed) return false
     markSaving()
@@ -126,10 +170,28 @@ export const useEditorStore = defineStore('editor', () => {
         baseUpdatedAt,
       }
       const serialized = JSON.stringify(backup)
-      // sessionStorage belongs to this tab and survives reloads. The shared v1
-      // mirror remains readable by older installations and newly opened tabs.
-      tabStorage?.setItem(RECOVERY_KEY, serialized)
+      // Write durable shared localStorage first; only mirror to sessionStorage once
+      // localStorage succeeds so QuotaExceededError cannot create split-brain state.
+      const previousLocal = localStorage.getItem(RECOVERY_KEY)
       localStorage.setItem(RECOVERY_KEY, serialized)
+      if (tabStorage) {
+        try {
+          tabStorage.setItem(RECOVERY_KEY, serialized)
+        } catch (tabError) {
+          try {
+            if (previousLocal === null) {
+              if (typeof localStorage.removeItem === 'function') {
+                localStorage.removeItem(RECOVERY_KEY)
+              }
+            } else {
+              localStorage.setItem(RECOVERY_KEY, previousLocal)
+            }
+          } catch {
+            // Keep original tabStorage write error as the reported failure.
+          }
+          throw tabError
+        }
+      }
       recovery.value = backup
       persistenceError.value = null
       markSaved()
@@ -155,5 +217,7 @@ export const useEditorStore = defineStore('editor', () => {
     markSaving,
     markSaved,
     saveDraft,
+    scheduleSaveDraft,
+    flushDraft,
   }
 })

@@ -81,18 +81,15 @@ async function submit() {
     <Transition name="modal">
       <div v-if="open" class="modal-backdrop" @click.self="close">
         <section
-          class="modal feedback-modal"
           ref="dialog"
+          class="modal feedback-modal"
           tabindex="-1"
           role="dialog"
           aria-modal="true"
           aria-labelledby="feedback-title"
         >
           <header class="feedback-modal__header">
-            <div>
-              <p class="feedback-modal__eyebrow">Feedback</p>
-              <h2 id="feedback-title" class="feedback-modal__title">提交反馈</h2>
-            </div>
+            <h2 id="feedback-title" class="feedback-modal__title">提交反馈</h2>
             <button
               type="button"
               class="feedback-modal__icon-button"
@@ -135,7 +132,7 @@ async function submit() {
             </label>
 
             <label class="block">
-              <span class="feedback-modal__label">联系方式 <small>选填</small></span>
+              <span class="feedback-modal__label">联系方式 <small>（选填）</small></span>
               <input
                 v-model="contact"
                 class="feedback-modal__input"
@@ -201,17 +198,7 @@ async function submit() {
 }
 
 .feedback-modal__header {
-  align-items: flex-start;
   border-bottom: 1px solid var(--color-border-subtle);
-}
-
-.feedback-modal__eyebrow {
-  margin: 0 0 2px;
-  color: var(--color-text-tertiary);
-  font-size: 10px;
-  line-height: 1.2;
-  font-weight: 700;
-  text-transform: uppercase;
 }
 
 .feedback-modal__title {
@@ -223,16 +210,24 @@ async function submit() {
 }
 
 .feedback-modal__icon-button {
-  width: 34px;
-  height: 34px;
-  flex: 0 0 34px;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--color-text-secondary);
   background: var(--color-surface);
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.feedback-modal__icon-button:hover {
+  color: var(--color-text);
+  background: var(--color-surface-hover);
 }
 
 .feedback-modal__body {
@@ -245,18 +240,18 @@ async function submit() {
 .feedback-modal__label {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 4px;
   margin: 0 0 8px;
   color: var(--color-text-secondary);
-  font-size: 12px;
-  line-height: 1.3;
-  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 650;
 }
 
 .feedback-modal__label small {
   color: var(--color-text-tertiary);
-  font-size: 10px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 450;
 }
 
 .feedback-category-control {
@@ -264,20 +259,25 @@ async function submit() {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 7px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
   background: var(--color-bg);
 }
 
 .feedback-category-control__button {
   min-width: 0;
-  height: 34px;
+  height: 36px;
   border: 1px solid transparent;
-  border-radius: 5px;
-  color: var(--color-text-tertiary);
+  border-radius: 7px;
+  color: var(--color-text-secondary);
   background: transparent;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
 }
 
 .feedback-category-control__button--active {
@@ -291,10 +291,10 @@ async function submit() {
 .feedback-modal__input {
   width: 100%;
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--color-text);
-  background: var(--color-surface);
-  font-size: 13px;
+  background: var(--color-editor);
+  font-size: 14px;
   line-height: 1.65;
   resize: vertical;
 }
@@ -306,7 +306,7 @@ async function submit() {
 }
 
 .feedback-modal__input {
-  height: 38px;
+  height: 40px;
   padding: 0 12px;
 }
 
@@ -319,10 +319,10 @@ async function submit() {
 
 .feedback-modal__counter {
   display: block;
-  margin-top: 5px;
-  color: var(--color-text-tertiary);
-  font-size: 10px;
-  line-height: 1;
+  margin-top: 6px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.2;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -332,16 +332,16 @@ async function submit() {
   align-items: flex-start;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
   background: var(--color-bg);
   cursor: pointer;
 }
 
 .feedback-diagnostics-control input {
-  width: 15px;
-  height: 15px;
-  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
   accent-color: var(--color-accent);
 }
 
@@ -355,23 +355,23 @@ async function submit() {
 }
 
 .feedback-diagnostics-control strong {
-  color: var(--color-text-secondary);
-  font-size: 12px;
-  line-height: 1.35;
-  font-weight: 700;
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 650;
 }
 
 .feedback-diagnostics-control small {
-  margin-top: 3px;
-  color: var(--color-text-tertiary);
-  font-size: 10px;
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
   line-height: 1.5;
 }
 
 .feedback-modal__error {
   margin: -4px 0 0;
   color: var(--color-danger);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -382,8 +382,8 @@ async function submit() {
 .feedback-modal__footer > p {
   min-width: 0;
   margin: 0;
-  color: var(--color-text-tertiary);
-  font-size: 10px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
   line-height: 1.45;
 }
 
@@ -396,16 +396,25 @@ async function submit() {
 .feedback-modal__secondary,
 .feedback-modal__primary {
   height: 36px;
-  padding: 0 13px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 650;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
 }
 
 .feedback-modal__secondary {
   border: 1px solid var(--color-border);
   color: var(--color-text);
   background: var(--color-surface);
+}
+
+.feedback-modal__secondary:hover {
+  background: var(--color-surface-hover);
 }
 
 .feedback-modal__primary {
@@ -418,9 +427,16 @@ async function submit() {
   background: var(--color-accent);
 }
 
+.feedback-modal__primary:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+
 .feedback-modal__primary:disabled {
   cursor: not-allowed;
-  opacity: 0.4;
+  background: var(--color-surface-pressed);
+  color: var(--color-text-secondary);
+  border-color: var(--color-border);
 }
 
 @media (max-width: 520px) {

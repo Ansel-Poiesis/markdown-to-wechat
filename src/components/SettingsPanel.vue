@@ -92,18 +92,18 @@ const textIndentOptions = [
 ]
 
 const h1ModeOptions = [
-  { key: 'underline', label: '分割线' },
+  { key: 'underline', label: '底线' },
   { key: 'center', label: '居中' },
   { key: 'panel', label: '面板' },
   { key: 'marker', label: '荧光' },
   { key: 'dash', label: '虚线' },
-  { key: 'plain', label: '纯净' },
+  { key: 'plain', label: '无装饰' },
 ]
 
 const headingModeOptions = [
   { key: 'bar', label: '左边线' },
   { key: 'chip', label: '色块' },
-  { key: 'plain', label: '分割线' },
+  { key: 'plain', label: '无装饰' },
   { key: 'marker', label: '荧光' },
   { key: 'dash', label: '虚线' },
 ]
@@ -177,7 +177,7 @@ const visibilityOptions = [
 
 const typographySummary = computed(() => {
   const family = FONT_FAMILIES[settings.fontFamilyKey]?.label ?? '字体'
-  return `${family} · ${settings.fontSize}px · ${settings.lineHeight}`
+  return `${family} ${settings.fontSize}px，行高 ${settings.lineHeight}`
 })
 
 const activeThemeEndMark = computed(
@@ -222,7 +222,6 @@ function optionLabel(options: Array<{ key: string; label: string }>, key: string
 }
 
 function formatLineHeight(value: number) {
-  if (value === 1 || value === 3) return String(value)
   return String(value)
 }
 
@@ -257,10 +256,11 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
     <header class="panel-toolbar">
       <div class="panel-heading">
         <span class="panel-heading__icon">
-          <AppIcon name="settings" :size="14" />
+          <AppIcon name="settings" :size="15" />
         </span>
         <h2 class="panel-heading__label">排版设置</h2>
       </div>
+      <slot name="header-actions" />
     </header>
 
     <nav class="settings-tabs" aria-label="设置分区">
@@ -338,6 +338,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
               type="button"
               class="segmented-button"
               :class="String(settings.previewZoom) === opt.value ? 'segmented-button--active' : ''"
+              :aria-pressed="String(settings.previewZoom) === opt.value"
               @click="settings.previewZoom = opt.value"
             >
               {{ opt.label }}
@@ -379,6 +380,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
                 type="button"
                 class="segmented-button"
                 :class="settings.fontFamilyKey === opt.key ? 'segmented-button--active' : ''"
+                :aria-pressed="settings.fontFamilyKey === opt.key"
                 @click="settings.fontFamilyKey = opt.key"
               >
                 {{ opt.label }}
@@ -388,13 +390,14 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 
           <div class="setting-row setting-row--inline">
             <span class="control-label">字号</span>
-            <div class="segmented segmented--measure">
+            <div class="segmented segmented--measure-flex">
               <button
                 v-for="size in fontSizeOptions"
                 :key="size"
                 type="button"
-                class="segmented-button"
+                class="segmented-button tabular-nums"
                 :class="settings.fontSize === size ? 'segmented-button--active' : ''"
+                :aria-pressed="settings.fontSize === size"
                 @click="settings.fontSize = size"
               >
                 {{ size }}
@@ -417,13 +420,14 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 
           <div class="setting-row setting-row--inline">
             <span class="control-label">页边距</span>
-            <div class="segmented segmented--measure">
+            <div class="segmented segmented--measure-4">
               <button
                 v-for="margin in pageMarginOptions"
                 :key="margin"
                 type="button"
-                class="segmented-button"
+                class="segmented-button tabular-nums"
                 :class="settings.pageMargin === margin ? 'segmented-button--active' : ''"
+                :aria-pressed="settings.pageMargin === margin"
                 @click="settings.pageMargin = margin"
               >
                 {{ margin }}
@@ -434,24 +438,27 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
           <div class="switch-grid switch-grid--single">
             <button
               type="button"
+              role="switch"
+              :aria-checked="Boolean(settings.textJustify)"
               class="switch-card"
               :class="settings.textJustify ? 'switch-card--active' : ''"
               @click="settings.textJustify = !settings.textJustify"
             >
               <span>两端对齐</span>
-              <span class="switch-dot" />
+              <span class="switch-dot" aria-hidden="true" />
             </button>
           </div>
 
           <div class="setting-row setting-row--inline">
             <span class="control-label">段距</span>
-            <div class="segmented segmented--measure">
+            <div class="segmented segmented--grid-3">
               <button
                 v-for="opt in paragraphSpacingOptions"
                 :key="opt.value"
                 type="button"
-                class="segmented-button"
+                class="segmented-button tabular-nums"
                 :class="settings.paragraphSpacing === opt.value ? 'segmented-button--active' : ''"
+                :aria-pressed="settings.paragraphSpacing === opt.value"
                 @click="settings.paragraphSpacing = opt.value"
               >
                 {{ opt.label }}
@@ -461,13 +468,14 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 
           <div class="setting-row setting-row--inline">
             <span class="control-label">字距</span>
-            <div class="segmented segmented--measure">
+            <div class="segmented segmented--measure-flex">
               <button
                 v-for="opt in letterSpacingOptions"
                 :key="opt.value"
                 type="button"
-                class="segmented-button"
+                class="segmented-button tabular-nums"
                 :class="settings.letterSpacing === opt.value ? 'segmented-button--active' : ''"
+                :aria-pressed="settings.letterSpacing === opt.value"
                 @click="settings.letterSpacing = opt.value"
               >
                 {{ opt.label }}
@@ -482,8 +490,9 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
                 v-for="opt in textIndentOptions"
                 :key="opt.value"
                 type="button"
-                class="segmented-button"
+                class="segmented-button tabular-nums"
                 :class="Number(settings.textIndent) === opt.value ? 'segmented-button--active' : ''"
+                :aria-pressed="Number(settings.textIndent) === opt.value"
                 @click="settings.textIndent = opt.value"
               >
                 {{ opt.label }}
@@ -494,12 +503,17 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 
         <div class="accordion">
           <article class="accordion-item">
-            <button type="button" class="accordion-button" @click="toggleSection('background')">
+            <button
+              type="button"
+              class="accordion-button"
+              :aria-expanded="isOpen('background')"
+              @click="toggleSection('background')"
+            >
               <span>背景色</span>
-              <strong>{{ settings.canvasColor || '#ffffff' }}</strong>
+              <strong class="tabular-nums">{{ settings.canvasColor || '#ffffff' }}</strong>
               <AppIcon
                 name="chevronDown"
-                :size="14"
+                :size="15"
                 class="accordion-chevron"
                 :class="isOpen('background') ? '' : '-rotate-90'"
               />
@@ -514,13 +528,19 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
               />
             </div>
           </article>
+
           <article class="accordion-item">
-            <button type="button" class="accordion-button" @click="toggleSection('h1')">
+            <button
+              type="button"
+              class="accordion-button"
+              :aria-expanded="isOpen('h1')"
+              @click="toggleSection('h1')"
+            >
               <span>H1</span>
               <strong>{{ optionLabel(h1ModeOptions, settings.h1Mode) }}</strong>
               <AppIcon
                 name="chevronDown"
-                :size="14"
+                :size="15"
                 class="accordion-chevron"
                 :class="isOpen('h1') ? '' : '-rotate-90'"
               />
@@ -528,13 +548,14 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
             <div v-show="isOpen('h1')" class="accordion-body">
               <div class="choice-row">
                 <span class="control-label">封面结构</span>
-                <div class="segmented segmented--grid" style="--segment-columns: 5">
+                <div class="segmented segmented--grid-2">
                   <button
                     v-for="opt in coverComponentOptions"
                     :key="opt.key"
                     type="button"
                     class="segmented-button"
                     :class="settings.componentCover === opt.key ? 'segmented-button--active' : ''"
+                    :aria-pressed="settings.componentCover === opt.key"
                     @click="settings.componentCover = opt.key as typeof settings.componentCover"
                   >
                     {{ opt.label }}
@@ -543,13 +564,14 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
               </div>
               <div class="choice-row">
                 <span class="control-label">标题装饰</span>
-                <div class="segmented segmented--grid" style="--segment-columns: 6">
+                <div class="segmented segmented--grid-3">
                   <button
                     v-for="opt in h1ModeOptions"
                     :key="opt.key"
                     type="button"
                     class="segmented-button"
                     :class="settings.h1Mode === opt.key ? 'segmented-button--active' : ''"
+                    :aria-pressed="settings.h1Mode === opt.key"
                     @click="settings.h1Mode = opt.key as typeof settings.h1Mode"
                   >
                     {{ opt.label }}
@@ -566,12 +588,17 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
           </article>
 
           <article class="accordion-item">
-            <button type="button" class="accordion-button" @click="toggleSection('h2')">
+            <button
+              type="button"
+              class="accordion-button"
+              :aria-expanded="isOpen('h2')"
+              @click="toggleSection('h2')"
+            >
               <span>H2</span>
               <strong>{{ optionLabel(headingModeOptions, settings.h2Mode) }}</strong>
               <AppIcon
                 name="chevronDown"
-                :size="14"
+                :size="15"
                 class="accordion-chevron"
                 :class="isOpen('h2') ? '' : '-rotate-90'"
               />
@@ -579,13 +606,14 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
             <div v-show="isOpen('h2')" class="accordion-body">
               <div class="choice-row">
                 <span class="control-label">章节结构</span>
-                <div class="segmented segmented--grid" style="--segment-columns: 6">
+                <div class="segmented segmented--grid-3">
                   <button
                     v-for="opt in sectionComponentOptions"
                     :key="opt.key"
                     type="button"
                     class="segmented-button"
                     :class="settings.componentSection === opt.key ? 'segmented-button--active' : ''"
+                    :aria-pressed="settings.componentSection === opt.key"
                     :title="opt.title"
                     :aria-label="opt.title"
                     @click="settings.componentSection = opt.key as typeof settings.componentSection"
@@ -596,13 +624,14 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
               </div>
               <div class="choice-row">
                 <span class="control-label">标题装饰</span>
-                <div class="segmented segmented--grid" style="--segment-columns: 5">
+                <div class="segmented segmented--wrap-3">
                   <button
                     v-for="opt in headingModeOptions"
                     :key="opt.key"
                     type="button"
                     class="segmented-button"
                     :class="settings.h2Mode === opt.key ? 'segmented-button--active' : ''"
+                    :aria-pressed="settings.h2Mode === opt.key"
                     @click="settings.h2Mode = opt.key as typeof settings.h2Mode"
                   >
                     {{ opt.label }}
@@ -619,12 +648,17 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
           </article>
 
           <article class="accordion-item">
-            <button type="button" class="accordion-button" @click="toggleSection('h3')">
+            <button
+              type="button"
+              class="accordion-button"
+              :aria-expanded="isOpen('h3')"
+              @click="toggleSection('h3')"
+            >
               <span>H3</span>
               <strong>{{ optionLabel(headingModeOptions, settings.h3Mode) }}</strong>
               <AppIcon
                 name="chevronDown"
-                :size="14"
+                :size="15"
                 class="accordion-chevron"
                 :class="isOpen('h3') ? '' : '-rotate-90'"
               />
@@ -632,13 +666,14 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
             <div v-show="isOpen('h3')" class="accordion-body">
               <div class="choice-row">
                 <span class="control-label">标题装饰</span>
-                <div class="segmented segmented--grid" style="--segment-columns: 5">
+                <div class="segmented segmented--wrap-3">
                   <button
                     v-for="opt in headingModeOptions"
                     :key="opt.key"
                     type="button"
                     class="segmented-button"
                     :class="settings.h3Mode === opt.key ? 'segmented-button--active' : ''"
+                    :aria-pressed="settings.h3Mode === opt.key"
                     @click="settings.h3Mode = opt.key as typeof settings.h3Mode"
                   >
                     {{ opt.label }}
@@ -655,12 +690,17 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
           </article>
 
           <article class="accordion-item">
-            <button type="button" class="accordion-button" @click="toggleSection('h4')">
+            <button
+              type="button"
+              class="accordion-button"
+              :aria-expanded="isOpen('h4')"
+              @click="toggleSection('h4')"
+            >
               <span>H4</span>
               <strong>{{ optionLabel(headingModeOptions, settings.h4Mode) }}</strong>
               <AppIcon
                 name="chevronDown"
-                :size="14"
+                :size="15"
                 class="accordion-chevron"
                 :class="isOpen('h4') ? '' : '-rotate-90'"
               />
@@ -668,13 +708,14 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
             <div v-show="isOpen('h4')" class="accordion-body">
               <div class="choice-row">
                 <span class="control-label">标题装饰</span>
-                <div class="segmented segmented--grid" style="--segment-columns: 5">
+                <div class="segmented segmented--wrap-3">
                   <button
                     v-for="opt in headingModeOptions"
                     :key="opt.key"
                     type="button"
                     class="segmented-button"
                     :class="settings.h4Mode === opt.key ? 'segmented-button--active' : ''"
+                    :aria-pressed="settings.h4Mode === opt.key"
                     @click="settings.h4Mode = opt.key as typeof settings.h4Mode"
                   >
                     {{ opt.label }}
@@ -691,12 +732,17 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
           </article>
 
           <article class="accordion-item">
-            <button type="button" class="accordion-button" @click="toggleSection('bold')">
+            <button
+              type="button"
+              class="accordion-button"
+              :aria-expanded="isOpen('bold')"
+              @click="toggleSection('bold')"
+            >
               <span>加粗</span>
               <strong>{{ optionLabel(boldModeOptions, settings.boldMode) }}</strong>
               <AppIcon
                 name="chevronDown"
-                :size="14"
+                :size="15"
                 class="accordion-chevron"
                 :class="isOpen('bold') ? '' : '-rotate-90'"
               />
@@ -709,6 +755,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
                   type="button"
                   class="segmented-button"
                   :class="settings.boldMode === opt.key ? 'segmented-button--active' : ''"
+                  :aria-pressed="settings.boldMode === opt.key"
                   @click="settings.boldMode = opt.key"
                 >
                   {{ opt.label }}
@@ -724,24 +771,30 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
           </article>
 
           <article class="accordion-item">
-            <button type="button" class="accordion-button" @click="toggleSection('underline')">
-              <span>分割线</span>
+            <button
+              type="button"
+              class="accordion-button"
+              :aria-expanded="isOpen('underline')"
+              @click="toggleSection('underline')"
+            >
+              <span>下划线</span>
               <strong>{{ optionLabel(underlineModeOptions, settings.underlineMode) }}</strong>
               <AppIcon
                 name="chevronDown"
-                :size="14"
+                :size="15"
                 class="accordion-chevron"
                 :class="isOpen('underline') ? '' : '-rotate-90'"
               />
             </button>
             <div v-show="isOpen('underline')" class="accordion-body">
-              <div class="segmented">
+              <div class="segmented segmented--wrap-3">
                 <button
                   v-for="opt in underlineModeOptions"
                   :key="opt.key"
                   type="button"
                   class="segmented-button"
                   :class="settings.underlineMode === opt.key ? 'segmented-button--active' : ''"
+                  :aria-pressed="settings.underlineMode === opt.key"
                   @click="settings.underlineMode = opt.key"
                 >
                   {{ opt.label }}
@@ -757,12 +810,17 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
           </article>
 
           <article class="accordion-item">
-            <button type="button" class="accordion-button" @click="toggleSection('quote')">
+            <button
+              type="button"
+              class="accordion-button"
+              :aria-expanded="isOpen('quote')"
+              @click="toggleSection('quote')"
+            >
               <span>引用</span>
               <strong>{{ optionLabel(quoteComponentOptions, settings.componentQuote) }}</strong>
               <AppIcon
                 name="chevronDown"
-                :size="14"
+                :size="15"
                 class="accordion-chevron"
                 :class="isOpen('quote') ? '' : '-rotate-90'"
               />
@@ -770,13 +828,14 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
             <div v-show="isOpen('quote')" class="accordion-body">
               <div class="choice-row">
                 <span class="control-label">引用结构</span>
-                <div class="segmented segmented--grid" style="--segment-columns: 3">
+                <div class="segmented segmented--grid-2">
                   <button
                     v-for="opt in quoteComponentOptions"
                     :key="opt.key"
                     type="button"
                     class="segmented-button"
                     :class="settings.componentQuote === opt.key ? 'segmented-button--active' : ''"
+                    :aria-pressed="settings.componentQuote === opt.key"
                     @click="settings.componentQuote = opt.key as typeof settings.componentQuote"
                   >
                     {{ opt.label }}
@@ -793,12 +852,17 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
           </article>
 
           <article class="accordion-item">
-            <button type="button" class="accordion-button" @click="toggleSection('lists')">
+            <button
+              type="button"
+              class="accordion-button"
+              :aria-expanded="isOpen('lists')"
+              @click="toggleSection('lists')"
+            >
               <span>列表与表格</span>
               <strong>{{ listTableSummary }}</strong>
               <AppIcon
                 name="chevronDown"
-                :size="14"
+                :size="15"
                 class="accordion-chevron"
                 :class="isOpen('lists') ? '' : '-rotate-90'"
               />
@@ -806,7 +870,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
             <div v-show="isOpen('lists')" class="accordion-body">
               <div class="choice-row">
                 <span class="control-label">无序列表</span>
-                <div class="segmented segmented--grid" style="--segment-columns: 5">
+                <div class="segmented segmented--wrap-3">
                   <button
                     v-for="opt in listComponentOptions"
                     :key="opt.key"
@@ -815,6 +879,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
                     :class="
                       settings.componentUnorderedList === opt.key ? 'segmented-button--active' : ''
                     "
+                    :aria-pressed="settings.componentUnorderedList === opt.key"
                     @click="
                       settings.componentUnorderedList =
                         opt.key as typeof settings.componentUnorderedList
@@ -826,7 +891,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
               </div>
               <div class="choice-row">
                 <span class="control-label">有序列表</span>
-                <div class="segmented segmented--grid" style="--segment-columns: 5">
+                <div class="segmented segmented--wrap-3">
                   <button
                     v-for="opt in listComponentOptions"
                     :key="opt.key"
@@ -835,6 +900,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
                     :class="
                       settings.componentOrderedList === opt.key ? 'segmented-button--active' : ''
                     "
+                    :aria-pressed="settings.componentOrderedList === opt.key"
                     @click="
                       settings.componentOrderedList =
                         opt.key as typeof settings.componentOrderedList
@@ -846,13 +912,14 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
               </div>
               <div class="choice-row">
                 <span class="control-label">表格</span>
-                <div class="segmented segmented--grid" style="--segment-columns: 4">
+                <div class="segmented segmented--grid-2">
                   <button
                     v-for="opt in tableComponentOptions"
                     :key="opt.key"
                     type="button"
                     class="segmented-button"
                     :class="settings.componentTable === opt.key ? 'segmented-button--active' : ''"
+                    :aria-pressed="settings.componentTable === opt.key"
                     @click="settings.componentTable = opt.key as typeof settings.componentTable"
                   >
                     {{ opt.label }}
@@ -863,12 +930,17 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
           </article>
 
           <article class="accordion-item">
-            <button type="button" class="accordion-button" @click="toggleSection('structure')">
+            <button
+              type="button"
+              class="accordion-button"
+              :aria-expanded="isOpen('structure')"
+              @click="toggleSection('structure')"
+            >
               <span>目录与结尾</span>
               <strong>{{ structureSummary }}</strong>
               <AppIcon
                 name="chevronDown"
-                :size="14"
+                :size="15"
                 class="accordion-chevron"
                 :class="isOpen('structure') ? '' : '-rotate-90'"
               />
@@ -883,6 +955,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
                     type="button"
                     class="segmented-button"
                     :class="settings.componentTocMode === opt.key ? 'segmented-button--active' : ''"
+                    :aria-pressed="settings.componentTocMode === opt.key"
                     @click="settings.componentTocMode = opt.key as typeof settings.componentTocMode"
                   >
                     {{ opt.label }}
@@ -900,6 +973,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
                     :class="
                       settings.componentEndMarkMode === opt.key ? 'segmented-button--active' : ''
                     "
+                    :aria-pressed="settings.componentEndMarkMode === opt.key"
                     @click="
                       settings.componentEndMarkMode =
                         opt.key as typeof settings.componentEndMarkMode
@@ -935,12 +1009,17 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
           </article>
 
           <article class="accordion-item">
-            <button type="button" class="accordion-button" @click="toggleSection('code')">
+            <button
+              type="button"
+              class="accordion-button"
+              :aria-expanded="isOpen('code')"
+              @click="toggleSection('code')"
+            >
               <span>代码块</span>
               <strong>{{ optionLabel(codeThemeOptions, themeStore.currentCodeThemeKey) }}</strong>
               <AppIcon
                 name="chevronDown"
-                :size="14"
+                :size="15"
                 class="accordion-chevron"
                 :class="isOpen('code') ? '' : '-rotate-90'"
               />
@@ -955,6 +1034,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
                   :class="
                     themeStore.currentCodeThemeKey === opt.key ? 'segmented-button--active' : ''
                   "
+                  :aria-pressed="themeStore.currentCodeThemeKey === opt.key"
                   @click="themeStore.currentCodeThemeKey = opt.key"
                 >
                   {{ opt.label }}
@@ -963,21 +1043,25 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
               <div class="switch-grid">
                 <button
                   type="button"
+                  role="switch"
+                  :aria-checked="Boolean(settings.macCodeBlock)"
                   class="switch-card"
                   :class="settings.macCodeBlock ? 'switch-card--active' : ''"
                   @click="settings.macCodeBlock = !settings.macCodeBlock"
                 >
                   <span>Mac 红绿灯</span>
-                  <span class="switch-dot" />
+                  <span class="switch-dot" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
+                  role="switch"
+                  :aria-checked="Boolean(settings.codeLineNumbers)"
                   class="switch-card"
                   :class="settings.codeLineNumbers ? 'switch-card--active' : ''"
                   @click="settings.codeLineNumbers = !settings.codeLineNumbers"
                 >
                   <span>行号</span>
-                  <span class="switch-dot" />
+                  <span class="switch-dot" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -999,7 +1083,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
   gap: 4px;
   margin: 0 14px 4px;
   padding: 4px;
-  border-radius: 13px;
+  border-radius: 12px;
   background: var(--color-bg);
   flex-shrink: 0;
 }
@@ -1007,16 +1091,17 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 .settings-tab {
   min-width: 0;
   min-height: 36px;
-  border-radius: 10px;
+  border-radius: 9px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 550;
-  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  color: var(--color-text-secondary);
   transition:
-    background 0.16s ease,
+    background-color 0.16s ease,
     color 0.16s ease,
     box-shadow 0.16s ease;
 }
@@ -1050,13 +1135,13 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 18px 16px;
+  padding: 16px;
 }
 
 .section-stack {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .theme-intro {
@@ -1065,13 +1150,14 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
   justify-content: space-between;
   padding: 0 2px;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.3;
 }
 
 .theme-intro span:last-child {
-  color: var(--color-text-tertiary);
-  font-size: 11px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .theme-grid {
@@ -1083,22 +1169,22 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 .theme-card {
   min-width: 0;
   min-height: 108px;
-  padding: 12px 30px 12px 12px;
-  border-radius: 15px;
+  padding: 12px 32px 12px 12px;
+  border-radius: 14px;
   display: grid;
   grid-template-columns: 70px minmax(0, 1fr);
   align-items: stretch;
   gap: 12px;
   color: var(--color-text);
   background: transparent;
-  border: 1px solid transparent;
-  font-size: 12px;
+  border: 1px solid var(--color-border-subtle);
+  font-size: 13px;
   font-weight: 550;
   text-align: left;
   position: relative;
   transition:
-    transform 0.16s ease,
     border-color 0.16s ease,
+    background-color 0.16s ease,
     box-shadow 0.16s ease;
 }
 
@@ -1106,8 +1192,8 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
   position: absolute;
   top: 12px;
   right: 11px;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1118,12 +1204,13 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 }
 
 .theme-card:hover {
+  border-color: var(--color-border);
   background: var(--color-surface);
   box-shadow: var(--shadow-control);
 }
 
 .theme-card--active {
-  border-color: color-mix(in srgb, var(--color-accent) 46%, transparent);
+  border-color: var(--color-accent);
   background: var(--color-surface-pressed);
   box-shadow: var(--shadow-inset);
 }
@@ -1140,13 +1227,13 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 .theme-card__preview {
   min-width: 0;
   min-height: 82px;
-  border-radius: 5px;
+  border-radius: 6px;
   padding: 6px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   background: var(--theme-canvas, #ffffff);
-  border: 1px solid color-mix(in srgb, var(--theme-border, #e4e4e7) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-border, #e4e4e7) 80%, transparent);
   box-shadow: 0 2px 4px rgb(40 53 35 / 0.07);
 }
 
@@ -1198,7 +1285,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 
 .theme-card--songyan .theme-paper {
   border-radius: 0;
-  border-left: 4px solid var(--theme-text);
+  border-top: 3px solid var(--theme-text);
   background: var(--theme-canvas);
 }
 
@@ -1239,8 +1326,8 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 }
 
 .theme-card--shupian .theme-paper {
-  border-radius: 0;
-  border-left: 7px solid var(--theme-color);
+  border-radius: 2px;
+  border-top: 4px solid var(--theme-color);
 }
 
 .theme-card--liujin .theme-paper {
@@ -1298,7 +1385,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 .theme-card__swatches span {
   height: 5px;
   border-radius: 99px;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
 }
 
 .theme-card__copy {
@@ -1306,20 +1393,20 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
 }
 
 .theme-card__copy strong {
   color: var(--color-text);
   font-size: 14px;
-  line-height: 1.2;
+  line-height: 1.25;
   font-weight: 600;
 }
 
 .theme-card__copy small {
   color: var(--color-text-secondary);
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: 13px;
+  line-height: 1.5;
   font-weight: 400;
 }
 
@@ -1332,41 +1419,53 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 }
 
 .section-heading p {
-  margin: 3px 0 0;
-  color: var(--color-text-tertiary);
-  font-size: 12px;
-  line-height: 1.35;
+  margin: 4px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .section-heading--action {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .section-heading__commands {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
 }
 
 .reset-command {
-  min-height: 30px;
-  padding: 0 9px;
+  min-height: 34px;
+  padding: 0 10px;
   border-radius: 8px;
-  color: var(--color-text-secondary);
+  color: var(--color-text);
   background: var(--color-surface);
-  border: 1px solid transparent;
+  border: 1px solid var(--color-border);
   box-shadow: var(--shadow-control);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 550;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.reset-command:hover:not(:disabled) {
+  background: var(--color-surface-hover);
 }
 
 .reset-command:disabled {
-  cursor: default;
-  opacity: 0.45;
+  cursor: not-allowed;
+  background: var(--color-surface-pressed);
+  color: var(--color-text-secondary);
+  border-color: var(--color-border-subtle);
+  box-shadow: none;
 }
 
 .setting-group {
@@ -1381,20 +1480,21 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 
 .setting-row {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-columns: 52px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
 }
 
 .setting-row--inline {
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 52px minmax(0, 1fr);
 }
 
 .control-label {
   display: block;
-  font-size: 12px;
-  line-height: 1.2;
-  color: var(--color-text-tertiary);
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
 }
 
 .choice-row,
@@ -1408,53 +1508,64 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 .segmented {
   min-width: 0;
   display: flex;
-  gap: 4px;
+  gap: 3px;
   padding: 3px;
   border-radius: 10px;
   background: var(--color-bg);
-  border: 1px solid transparent;
+  border: 1px solid var(--color-border-subtle);
 }
 
-.segmented--measure {
+.segmented--compact {
+  gap: 3px;
+}
+
+.segmented--measure-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.segmented--measure-flex {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.segmented--measure-flex .segmented-button {
+  flex: 1 1 22%;
+}
+
+.segmented--grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.segmented--grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.segmented--measure .segmented-button {
-  font-size: 14px;
-  padding: 0 2px;
-  min-height: 34px;
+.segmented--wrap-3 {
+  display: flex;
+  flex-wrap: wrap;
 }
 
-.segmented--compact {
-  gap: 2px;
-}
-
-.segmented--grid {
-  display: grid;
-  grid-template-columns: repeat(var(--segment-columns), minmax(0, 1fr));
-  gap: 2px;
-}
-
-.segmented--grid .segmented-button {
-  padding: 0 2px;
-  font-size: 10px;
+.segmented--wrap-3 .segmented-button {
+  flex: 1 1 30%;
 }
 
 .segmented-button {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 30px;
+  min-height: 34px;
   padding: 0 6px;
   border-radius: 7px;
-  color: var(--color-text-tertiary);
-  font-size: 11px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
   font-weight: 550;
   white-space: nowrap;
   transition:
-    background 0.16s ease,
-    color 0.16s ease,
-    box-shadow 0.16s ease;
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .segmented--compact .segmented-button {
@@ -1484,61 +1595,65 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 
 .switch-card {
   min-width: 0;
-  min-height: 40px;
-  padding: 0 10px;
+  min-height: 42px;
+  padding: 0 12px;
   border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  color: var(--color-text-secondary);
+  color: var(--color-text);
   background: transparent;
-  border: 1px solid var(--color-border-subtle);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.switch-card--wide {
-  width: 100%;
+  border: 1px solid var(--color-border);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
 }
 
 .switch-card--active {
   color: var(--color-text);
   background: var(--color-surface-pressed);
-  border-color: transparent;
+  border-color: var(--color-accent);
   box-shadow: var(--shadow-inset-soft);
 }
 
 .switch-dot {
-  width: 26px;
+  width: 28px;
   height: 16px;
   border-radius: 999px;
   position: relative;
   flex-shrink: 0;
   background: var(--color-bg);
+  border: 1px solid var(--color-border);
   box-shadow: var(--shadow-inset-soft);
-  transition: background 0.18s ease;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease;
 }
 
 .switch-dot::after {
   content: '';
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: 1px;
+  left: 1px;
   width: 12px;
   height: 12px;
   border-radius: 999px;
   background: var(--color-control-thumb);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.22);
   transition: transform 0.18s ease;
 }
 
 .switch-card--active .switch-dot {
   background: var(--color-accent);
+  border-color: var(--color-accent);
 }
 
 .switch-card--active .switch-dot::after {
-  transform: translateX(10px);
+  transform: translateX(12px);
 }
 
 .accordion {
@@ -1549,7 +1664,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 
 .accordion-item {
   border-radius: 12px;
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border);
   background: transparent;
   overflow: hidden;
 }
@@ -1557,7 +1672,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 .accordion-button {
   width: 100%;
   min-height: 44px;
-  padding: 0 10px 0 12px;
+  padding: 0 12px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
@@ -1568,24 +1683,24 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 .accordion-button span {
   min-width: 0;
   color: var(--color-text);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .accordion-button strong {
-  color: var(--color-text-tertiary);
-  font-size: 11px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
 }
 
 .accordion-chevron {
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
   transition: transform 0.18s ease;
 }
 
 .accordion-body {
-  padding: 2px 10px 12px;
+  padding: 2px 12px 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1601,7 +1716,7 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
   background: var(--color-editor);
   box-shadow: var(--shadow-inset-soft);
   color: var(--color-text);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .setting-input::placeholder {
@@ -1622,21 +1737,30 @@ function themeCardStyle(preset: (typeof STYLE_PRESETS)[number]) {
 }
 
 .field-reset {
-  min-width: 48px;
+  min-width: 52px;
   min-height: 36px;
-  padding: 0 10px;
-  border-radius: 6px;
-  color: var(--color-text-secondary);
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--color-text);
   background: var(--color-surface);
-  border: 1px solid transparent;
+  border: 1px solid var(--color-border);
   box-shadow: var(--shadow-control);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 550;
+  white-space: nowrap;
+  transition: background-color 150ms ease;
+}
+
+.field-reset:hover:not(:disabled) {
+  background: var(--color-surface-hover);
 }
 
 .field-reset:disabled {
-  cursor: default;
-  opacity: 0.42;
+  cursor: not-allowed;
+  background: var(--color-surface-pressed);
+  color: var(--color-text-secondary);
+  border-color: var(--color-border-subtle);
+  box-shadow: none;
 }
 
 @media (max-width: 767px) {

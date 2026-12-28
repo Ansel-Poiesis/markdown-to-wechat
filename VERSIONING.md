@@ -12,10 +12,19 @@ This file is the version-management entry for `markdown-to-wechat`.
 
 | Line | Version | Evidence | Status |
 | --- | --- | --- | --- |
-| Local source candidate | 2.2.0-rc.2 | TASK-6014 | Windows portable candidate and local web preview |
+| Local source candidate | 2.2.0-rc.3 | Round 2 hardening & alignment | Local source candidate (12 themes, Electron 42 zero-trust, clean offline build, unified CLI guards) |
+| Previous local candidate | 2.2.0-rc.2 | TASK-6014 | Windows portable candidate and local web preview |
 | Source release line | 2.1.1 | merged to `main` on 2026-09-29 | Source-only minor version; no Release/Pages/desktop artifacts |
 | Desktop release line | 2.1.0 | GitHub Release and Products `RELEASES.md` | Installer, portable and SHA-256 manifest |
 | Historical desktop releases | 2.0.1 / 2.0.0 | Products `archive/<version>` and GitHub Releases | Retained for recovery |
+
+### 2026-12-28　2.2.0-rc.3 安全加固、洁净离线包与 CLI 统一候选
+
+- **Windows 路径与图像容器安全基线统一**：新增 `scripts/lib/path-guard.ts` 与 `scripts/lib/image-guard.ts`，在 `agent-render.ts`、`embed-local-images.ts`、`render-wechat.ts` 统一落地混合斜杠 UNC/URL/ADS/Windows 保留设备名（含 `CONIN$`/`CONOUT$`/`COM¹–³`/`LPT¹–³`）拦截、全级祖先符号链接与 NTFS Junction 遍历检查、`inputPath` 目录内约束（跨目录须显式 CLI `--allow-external-input` 授权）、`attach-image` 复用已验哈希 `request.json` 消除 TOCTOU，以及严格 PNG/JPEG/静态 WebP/GIF 容器与像素上限校验。
+- **渲染与嵌图鲁棒性修复**：`render-wechat.ts` 在 HTML 门禁失败且非 `json`/`review` 格式时不再覆写已有 `--output` 文件，输入/stdin 均受 8 MiB 流式上限保护，`json`/`review` 运行错误返回结构化 JSON 信封；`embed-local-images.ts` 补齐 `decodeURIComponent` 错误包裹、循环读满（防 partial read）、`canonical` 路径内存去重缓存与 36 MiB HTML 体积上限。
+- **Electron 42 零信任与真实 HTTP CSP**：`electron/main.cjs` 在打包态严格忽略 `VITE_DEV_SERVER_URL`、开发态仅放行本机回环 `http:`，新增单实例锁、`setPermissionCheckHandler(() => false)`、`web-contents-created` 全局兜底（外链收紧为仅 `https:`）、`onHeadersReceived` 真实 HTTP CSP 响应头与 `feedback:open-email` 5 秒冷却节流；`index.html` 与 `vite.config.ts` 分离生产/开发 CSP，替换 emoji 图标为几何 SVG，统一页面标题。
+- **洁净离线包与反馈/密钥门禁**：`scripts/build-offline.mjs` 在构建时静态化异步组件、隔离环境变量并置空 `VITE_FEEDBACK_ENDPOINT`，彻底消除 7 条 `[EMPTY_IMPORT_META]` 告警且不夹带 `.env.production` 个人端点；`scripts/feedback-inbox*.ts` 校验外部 `message_id`、随机原子写盘（先写 `outbox` 再写 `tasks`）并对用户反馈加围栏前缀隔离；`scripts/check-secrets.mjs` 纳入 `scripts/` 与根 `*.md`，增补高危凭据与本机个人绝对路径检测。
+- **Agent / Render 协议与根目录文档同步**：`discoverAgentCapabilities()` 补充全部 12 套主题的 `typography` / `layout` / `autoTocAt` 元数据，`agent-render.ts` 自动产出 `review.json`；同步更新根目录 6 份文档至 12 套主题与 `2.2.0-rc.3`，清零个人绝对路径与失效旧路径。未修改 `docs/` 与 `release-notes/2.1.0.md`，未对外发布。
 
 ### 2026-12-26　2.2.0-rc.2 本机试排
 
