@@ -1,5 +1,6 @@
 import {
   closeSync,
+  existsSync,
   ftruncateSync,
   mkdirSync,
   mkdtempSync,
@@ -8,6 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -18,6 +20,7 @@ import {
   assertSafeLocalPath,
   assertSafeRelativePath,
   expectedRealpathForNewTarget,
+  sameCanonicalPath,
   UnsafePathError,
 } from './path-guard'
 import { scanContent } from '../check-secrets.mjs'
@@ -260,5 +263,18 @@ describe('check-secrets rules', () => {
     expect(scanContent('process.env.MIMO_API_KEY || process.env.XIAOMI_API_KEY')).toEqual([])
     expect(scanContent('MIMO_API_KEY=your-key')).toEqual([])
     expect(scanContent('C:\\Users\\Public\\Documents\\file.md')).toEqual([])
+  })
+})
+
+describe('canonical realpath consistency', () => {
+  it('matches fs.promises.realpath including Windows 8.3 short paths', async () => {
+    const actualTmp = await realpath(dir)
+    expect(sameCanonicalPath(actualTmp, expectedRealpathForNewTarget(dir))).toBe(true)
+
+    if (process.platform === 'win32' && existsSync('C:\\PROGRA~1')) {
+      const actualProg = await realpath('C:\\PROGRA~1')
+      const expectedProg = expectedRealpathForNewTarget('C:\\PROGRA~1')
+      expect(sameCanonicalPath(actualProg, expectedProg)).toBe(true)
+    }
   })
 })

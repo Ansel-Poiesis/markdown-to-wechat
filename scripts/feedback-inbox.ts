@@ -7,7 +7,6 @@ import {
   mkdirSync,
   openSync,
   readSync,
-  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -23,6 +22,7 @@ import {
 import {
   assertNoSymlinkAncestors,
   assertSafeLocalPath,
+  canonicalRealpathSync,
   expectedRealpathForNewTarget,
   sameCanonicalPath,
   UnsafePathError,
@@ -85,7 +85,7 @@ export function syncFeedbackMessages(
   mkdirSync(outboxDir, { recursive: true })
   assertNoSymlinkAncestors(taskDir)
   assertNoSymlinkAncestors(outboxDir)
-  if (!sameCanonicalPath(realpathSync(resolvedOutput), expectedRealOutput)) {
+  if (!sameCanonicalPath(canonicalRealpathSync(resolvedOutput), expectedRealOutput)) {
     throw new UnsafePathError('输出目录真实路径与预期不符，拒绝写入')
   }
 

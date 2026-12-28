@@ -103,6 +103,14 @@ export function assertNoSymlinkAncestors(targetPath: string): void {
   }
 }
 
+/**
+ * Resolve the OS-native canonical realpath (matching `fs.promises.realpath`, including
+ * expanding Windows 8.3 short path segments like `RUNNER~1` -> `runneradmin`).
+ */
+export function canonicalRealpathSync(targetPath: string): string {
+  return realpathSync.native(targetPath)
+}
+
 function isStrictlyInside(base: string, target: string): boolean {
   const rel = relative(base, target)
   return rel !== '' && !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep)
@@ -122,8 +130,8 @@ export function assertInsideRoot(baseRoot: string, candidatePath: string): strin
   assertNoSymlinkAncestors(resolvedBase)
   assertNoSymlinkAncestors(resolvedCandidate)
 
-  const realBase = realpathSync(resolvedBase)
-  const realCandidate = realpathSync(resolvedCandidate)
+  const realBase = canonicalRealpathSync(resolvedBase)
+  const realCandidate = canonicalRealpathSync(resolvedCandidate)
   if (!isStrictlyInside(realBase, realCandidate)) {
     throw new UnsafePathError('目标真实路径超出允许的根目录范围')
   }
@@ -152,7 +160,7 @@ export function expectedRealpathForNewTarget(targetPath: string): string {
     }
   }
 
-  const realExisting = realpathSync(existing)
+  const realExisting = canonicalRealpathSync(existing)
   const suffix = relative(existing, resolved)
   return suffix ? join(realExisting, suffix) : realExisting
 }

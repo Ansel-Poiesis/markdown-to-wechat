@@ -6,7 +6,6 @@ import {
   mkdirSync,
   openSync,
   readSync,
-  realpathSync,
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
@@ -32,6 +31,7 @@ import {
   assertNoSymlinkAncestors,
   assertSafeLocalPath,
   assertSafeRelativePath,
+  canonicalRealpathSync,
   expectedRealpathForNewTarget,
   sameCanonicalPath,
   UnsafePathError,
@@ -167,7 +167,7 @@ function createJob(request: AgentRenderRequest, outputRoot: string) {
   const expectedRealRoot = wrapPathGuard(() => expectedRealpathForNewTarget(root))
   mkdirSync(root, { recursive: true })
   wrapPathGuard(() => assertNoSymlinkAncestors(root))
-  const actualRealRoot = realpathSync(root)
+  const actualRealRoot = canonicalRealpathSync(root)
   if (!sameCanonicalPath(actualRealRoot, expectedRealRoot)) {
     throw new AgentCliError('UNSAFE_PATH', 'output-root 真实路径与预期不符，拒绝写入')
   }
